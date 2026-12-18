@@ -22,8 +22,8 @@ bucket names, or CloudFront distribution IDs here.
 
 ## Resuming from here (December 18, 2026)
 
-PR #15 (`fix/build-direct-desktop-session-check`) holds the fix on top
-of `main` at `2d6590e`. It is open. PRs #13 and #14 are merged.
+`main` holds the fix as of merge `2960efe` (PR #15). PRs #13 and #14
+are merged too.
 
 Done:
 
@@ -39,10 +39,11 @@ Done:
 - Checked from a Rex pane with real tools. The plain command stops in
   under a second, where it used to fail after 20 to 27 seconds.
   `--ad-hoc` builds and verifies 1.6.1 (19).
+- CI passed on PR #15. It ran 293 Swift tests in 48 suites, the 88
+  script tests, and an ad hoc Direct build.
 
 Next:
 
-- Merge PR #15 once CI passes on it.
 - Cut Direct 1.6.1 (19). It was unpublished on December 17, and I did
   not recheck. Run the release from Terminal.app. A scratch-file probe
   showed Developer ID signing fails from a Rex pane too.
@@ -50,13 +51,11 @@ Next:
   `generate_appcast` through `Scripts/verify-direct-appcast.swift`. Read
   the verifier's result at the staging step.
 
-Blockers: none. Four things to know.
+Blockers: none. Three things to know.
 
 - The plain command from Terminal.app was not run. A fixture test
   covers the `Aqua` branch, and no real development-signed build was
   made today.
-- The Swift suite did not run. No Swift changed, and the test host
-  can't launch from a Rex pane. CI covers it.
 - Xcode 27.3 still has first-launch tasks pending. CoreDevice and
   CoreSimulator plug-in errors open every `xcodebuild` log, and macOS
   builds succeed anyway. `sudo xcodebuild -runFirstLaunch` should clear
