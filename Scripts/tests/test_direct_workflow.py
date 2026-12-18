@@ -391,6 +391,68 @@ class DirectWorkflowTests(unittest.TestCase):
         self.assertEqual(workflow.Run(self.output, {}).state["status"], "published")
         self.assertEqual(len(self.commands), 3)
 
+    def test_app_test_log_accepts_non_utf8_and_singular_test(self):
+        run = workflow.Run(self.output, {}, create=True)
+
+        def write_binary_log(command, **kwargs):
+            kwargs["stdout"].flush()
+            with open(kwargs["stdout"].name, "ab") as raw:
+                raw.write(b"\xff\xfe invalid utf8\nTest run with 1 test in 0.01 seconds passed.\n")
+            return subprocess.CompletedProcess(command, 0)
+
+        with patch.object(workflow.subprocess, "run", side_effect=write_binary_log):
+            run.step("app-tests", ["xcodebuild"], require_tests=True)
+        self.assertEqual(workflow.Run(self.output, {}).state["steps"][0]["status"], "passed")
+
+    def test_artifact_rejects_release_directory_traversal(self):
+        run, _ = self.make_run()
+        for bad in ("../outside", "/etc", "."):
+            with self.subTest(bad=bad):
+                run.state["releaseDirectory"] = bad
+                with self.assertRaisesRegex(workflow.ReleaseError, "Invalid release directory"):
+                    run.artifact()
+
+    def test_artifact_rejects_symlinked_release_receipt_outside_directory(self):
+        run, artifact = self.make_run()
+        outside = self.root / "outside.json"
+        outside.write_text("{}")
+        receipt = artifact.parent / "release.json"
+        receipt.unlink()
+        receipt.symlink_to(outside)
+        with self.assertRaisesRegex(workflow.ReleaseError, "Invalid release receipt"):
+            run.artifact()
+
+    def test_stage_on_published_run_preserves_published_status(self):
+        run, _ = self.make_run(status="published")
+        with patch.object(workflow.subprocess, "run", side_effect=self.fake_subprocess):
+            run.stage(publish=False)
+        self.assertEqual(workflow.Run(self.output, {}).state["status"], "published")
+
+        self.failing_command = lambda command: True
+        with patch.object(workflow.subprocess, "run", side_effect=self.fake_subprocess):
+            with self.assertRaises(workflow.ReleaseError):
+                run.stage(publish=False)
+        self.assertEqual(workflow.Run(self.output, {}).state["status"], "published")
+
+    def test_prepare_rejects_dirty_worktree_unless_allowed(self):
+        (self.root / ".git").mkdir()
+        with patch.object(workflow, "capture", return_value=" M README.md") as cap:
+            with self.assertRaisesRegex(workflow.ReleaseError, "uncommitted changes"):
+                workflow.prepare(self.release_env, self.output)
+        cap.assert_called_once()
+
+        with patch.object(workflow, "capture", return_value=""), patch.object(workflow, "doctor"), \
+                patch.object(workflow.subprocess, "run", side_effect=self.fake_subprocess):
+            workflow.prepare(self.release_env, self.output, allow_dirty=True)
+        release_cmd = next(c for c in self.commands if c[0] == "Scripts/release-direct.sh")
+        self.assertIn("--allow-dirty", release_cmd)
+
+    def test_write_json_sets_0600_and_leaves_no_temp_file(self):
+        target = self.root / "secret.json"
+        workflow.write_json(target, {"ok": True})
+        self.assertEqual(stat.S_IMODE(target.stat().st_mode), 0o600)
+        self.assertEqual([p.name for p in self.root.iterdir() if p.name.startswith(".secret.json.")], [])
+
 
 if __name__ == "__main__":
     unittest.main()

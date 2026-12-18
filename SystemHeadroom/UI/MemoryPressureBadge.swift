@@ -19,8 +19,10 @@ struct MemoryPressureBadge: View {
         .frame(width: 8, height: 8)
       Text(Self.levelText(level))
       Text(Self.swapText(swapUsedBytes))
+        .monospacedDigit()
         .foregroundStyle(secondaryColor)
     }
+    .lineLimit(1)
     .accessibilityElement(children: .combine)
     .accessibilityLabel(Self.accessibilityLabel(level: level, swapUsedBytes: swapUsedBytes))
   }

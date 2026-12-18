@@ -42,9 +42,12 @@ final class MonitorStore {
     cpuPercent: nil, memoryUsedBytes: 0, memoryTotalBytes: 0)
   private(set) var processMemoryMetric = ProcessMemoryMetric.current
   private(set) var lastUpdated: Date?
-  /// Loopback names from /etc/hosts, read each time the popover opens.
-  /// Port rows on 80 or 443 offer them as Open and Copy targets.
+  /// Loopback names from /etc/hosts, read asynchronously each time the popover
+  /// opens. Port rows on 80 or 443 offer them as Open and Copy targets.
   private(set) var localHostnames: [String] = []
+  private(set) var isRefreshing = false
+  private(set) var launchAtLoginMessage: String?
+  private(set) var notificationsDenied = false
 
   static let samplingIntervalRange: ClosedRange<TimeInterval> = 1...3600
 
@@ -77,6 +80,8 @@ final class MonitorStore {
     didSet {
       defaults.set(
         cpuConvention == .perCore, forKey: DefaultsKey.perCoreConvention)
+      guard cpuConvention != oldValue, isPopoverOpen else { return }
+      scheduleOnDemandRefresh(scope: .full)
     }
   }
 
@@ -100,10 +105,21 @@ final class MonitorStore {
     didSet {
       defaults.set(cpuAlertsEnabled, forKey: DefaultsKey.cpuAlertsEnabled)
       if cpuAlertsEnabled {
-        alertDelivery.requestAuthorization()
-        start()
+        alertDelivery.requestAuthorization { [weak self] in
+          guard let self, self.cpuAlertsEnabled else { return }
+          Task { [weak self] in await self?.refreshNotificationStatus() }
+        }
+        if timerTask == nil {
+          start()
+        } else if !isPopoverOpen, !oldValue {
+          // Already running at `.hostCPUOnly` for menu bar text; restart so
+          // `.processesAndHost` begins right away and receives a quick follow-up.
+          stop()
+          start(resumingAfterPause: false)
+        }
       } else {
         alertTracker = CPUAlertTracker()
+        notificationsDenied = false
         stopIfIdle()
       }
     }
@@ -137,30 +153,61 @@ final class MonitorStore {
     }
   }
 
+  @ObservationIgnored private var _launchAtLogin = false
+
   var launchAtLogin: Bool {
-    didSet {
-      guard launchAtLogin != (SMAppService.mainApp.status == .enabled) else { return }
+    get {
+      access(keyPath: \.launchAtLogin)
+      return _launchAtLogin
+    }
+    set {
+      guard newValue != _launchAtLogin else { return }
+      let status = SMAppService.mainApp.status
+      if newValue, status == .enabled {
+        setLaunchAtLoginValue(true, message: nil, forceNotify: true)
+        return
+      }
+      if !newValue, status == .notRegistered {
+        setLaunchAtLoginValue(false, message: nil, forceNotify: true)
+        return
+      }
       do {
-        if launchAtLogin {
+        if newValue {
           try SMAppService.mainApp.register()
         } else {
           try SMAppService.mainApp.unregister()
         }
+        applyLaunchAtLoginStatus(SMAppService.mainApp.status, forceNotify: true)
       } catch {
-        launchAtLogin = SMAppService.mainApp.status == .enabled
+        applyLaunchAtLoginStatus(
+          SMAppService.mainApp.status,
+          errorMessage: error.localizedDescription,
+          forceNotify: true)
       }
     }
   }
 
   let canTerminate: Bool
+  let canReadDriveHealth: Bool
+  var terminationCapability: TerminationCapability { canTerminate ? .available : .sandboxed }
+
+  var samplingScope: SamplingScope {
+    if isPopoverOpen { return .full }
+    return cpuAlertsEnabled ? .processesAndHost : .hostCPUOnly
+  }
+
   private let terminator: ProcessTerminator
   private let sampler: SamplerService
   private let defaults: UserDefaults
   private let alertDelivery: AlertDelivery
-  private let hostnamesReader: () -> [String]?
+  private let hostnamesReader: @Sendable () -> [String]?
   private let topListLimit = 10
   private var timerTask: Task<Void, Never>?
-  private var refreshTask: Task<Void, Never>?
+  private var refreshTask: Task<Bool, Never>?
+  private var onDemandRefreshTask: Task<Void, Never>?
+  private var inFlightScope: SamplingScope?
+  private var inFlightConvention: CPUConvention?
+  private var hostnamesTask: Task<Void, Never>?
   private var terminationRefreshTask: Task<Void, Never>?
   private var refreshGeneration: UInt64 = 0
   private var pauseEpoch: UInt64 = 0
@@ -181,9 +228,11 @@ final class MonitorStore {
     capability: TerminationCapability = .current,
     terminator: ProcessTerminator = .live(),
     alertDelivery: AlertDelivery = NotificationAlertDelivery(),
-    hostnamesReader: @escaping () -> [String]? = { HostsFile.readLoopbackNames() }
+    hostnamesReader: @escaping @Sendable () -> [String]? = { HostsFile.readLoopbackNames() },
+    driveHealthCapability: DriveHealthCapability = .current
   ) {
     self.canTerminate = capability == .available
+    self.canReadDriveHealth = driveHealthCapability == .available
     self.terminator = terminator
     self.sampler = sampler
     self.defaults = defaults
@@ -211,87 +260,192 @@ final class MonitorStore {
     } else {
       usesPorcelainAppearance = true
     }
-    launchAtLogin = SMAppService.mainApp.status == .enabled
-    // Property observers don't run during init, so the menu bar text and
-    // alert options have to start their live sampling here on relaunch.
+    // Property observers don't run during init, and querying SMAppService does
+    // synchronous XPC, so Settings refreshes login-item status when it opens.
     if needsBackgroundSampling {
       start()
     }
   }
 
+  func refreshLaunchAtLoginStatus() {
+    applyLaunchAtLoginStatus(SMAppService.mainApp.status)
+  }
+
+  func refreshNotificationStatus() async {
+    notificationsDenied = await alertDelivery.isAuthorizationDenied()
+  }
+
+  func refreshLocalHostnames() async {
+    let reader = hostnamesReader
+    let names = await Task.detached(priority: .utility) {
+      reader() ?? []
+    }.value
+    guard !Task.isCancelled else { return }
+    localHostnames = names
+  }
+
+  private func applyLaunchAtLoginStatus(
+    _ status: SMAppService.Status,
+    errorMessage: String? = nil,
+    forceNotify: Bool = false
+  ) {
+    switch status {
+    case .enabled:
+      setLaunchAtLoginValue(true, message: nil, forceNotify: forceNotify)
+    case .requiresApproval:
+      setLaunchAtLoginValue(
+        true,
+        message: "Approve System Headroom in System Settings → General → Login Items & Extensions.",
+        forceNotify: forceNotify)
+    case .notRegistered:
+      setLaunchAtLoginValue(false, message: errorMessage, forceNotify: forceNotify)
+    case .notFound:
+      setLaunchAtLoginValue(
+        false,
+        message: errorMessage ?? "Login item unavailable until the app is installed in Applications.",
+        forceNotify: forceNotify)
+    @unknown default:
+      setLaunchAtLoginValue(false, message: errorMessage, forceNotify: forceNotify)
+    }
+  }
+
+  private func setLaunchAtLoginValue(
+    _ value: Bool,
+    message: String?,
+    forceNotify: Bool = false
+  ) {
+    if _launchAtLogin != value || forceNotify {
+      withMutation(keyPath: \.launchAtLogin) {
+        _launchAtLogin = value
+      }
+    }
+    if launchAtLoginMessage != message {
+      launchAtLoginMessage = message
+    }
+  }
+
   /// Sample immediately on open, per the brief. Starting the timer already
-  /// refreshes at once, so the explicit refresh is only for the case where
-  /// the loop was running for the menu bar text option; issuing both would
-  /// stack two ticks back to back.
+  /// refreshes at once; when the loop was running a narrower background scope,
+  /// restart it so hardware deltas re-prime and receive a quick follow-up tick.
   func popoverDidAppear() {
+    let previousScope = samplingScope
     isPopoverOpen = true
-    localHostnames = hostnamesReader() ?? []
+    hostnamesTask?.cancel()
+    hostnamesTask = Task { [weak self] in await self?.refreshLocalHostnames() }
     if timerTask == nil {
       start()
+    } else if previousScope != .full {
+      stop()
+      start(resumingAfterPause: true)
     } else {
-      Task { [weak self] in await self?.refreshNow() }
+      scheduleOnDemandRefresh(scope: .full)
     }
   }
 
   func popoverDidDisappear() {
     isPopoverOpen = false
+    hostnamesTask?.cancel()
+    hostnamesTask = nil
     stopIfIdle()
   }
 
-  func refreshNow() async {
-    if let inFlight = refreshTask {
-      await inFlight.value
-      return
+  private func scheduleOnDemandRefresh(scope: SamplingScope) {
+    onDemandRefreshTask?.cancel()
+    onDemandRefreshTask = Task { [weak self] in
+      await self?.refreshNow(scope: scope)
+    }
+  }
+
+  func refreshNow(scope: SamplingScope = .full) async {
+    while let inFlight = refreshTask {
+      let startedConvention = inFlightConvention
+      let coversScope = inFlightScope.map { $0 >= scope } ?? false
+      let applied = await inFlight.value
+      guard !Task.isCancelled else { return }
+      if coversScope, applied, startedConvention == cpuConvention { return }
     }
     refreshGeneration &+= 1
     let generation = refreshGeneration
     let resuming = resumesAfterPause
     let epoch = pauseEpoch
     let convention = cpuConvention
-    let task = Task { [weak self] in
-      guard let self else { return }
+    isRefreshing = true
+    inFlightScope = scope
+    inFlightConvention = convention
+    let task = Task<Bool, Never> { [weak self] in
+      guard let self else { return false }
       defer {
         if self.refreshGeneration == generation {
           self.refreshTask = nil
+          self.inFlightScope = nil
+          self.inFlightConvention = nil
+          self.isRefreshing = false
         }
       }
       let tick = await self.sampler.tick(
-        convention: convention, resumingAfterPause: resuming)
-      guard !Task.isCancelled, self.refreshGeneration == generation else { return }
-      if self.pauseEpoch == epoch {
+        convention: convention, resumingAfterPause: resuming, scope: scope)
+      guard !Task.isCancelled, self.refreshGeneration == generation else { return false }
+      if scope == .full, self.pauseEpoch == epoch {
         self.resumesAfterPause = false
       }
       self.apply(tick: tick)
+      return true
     }
     refreshTask = task
-    await task.value
+    _ = await task.value
   }
 
   private func apply(tick: MonitorTick) {
-    let metadata = Self.currentAppMetadata()
-    let groups = GroupingEngine.group(measurements: tick.processes, metadataByPID: metadata)
+    switch tick.scope {
+    case .hostCPUOnly:
+      systemSummary = SystemSummary(
+        cpuPercent: tick.system.cpuPercent,
+        memoryUsedBytes: systemSummary.memoryUsedBytes,
+        memoryTotalBytes: systemSummary.memoryTotalBytes,
+        memoryPressure: systemSummary.memoryPressure,
+        swapUsedBytes: systemSummary.swapUsedBytes)
+    case .processesAndHost:
+      let metadata = Self.currentAppMetadata()
+      let groups = GroupingEngine.group(measurements: tick.processes, metadataByPID: metadata)
+      topCPUGroups = GroupingEngine.topGroups(from: groups, by: \.cpuPercent, limit: topListLimit)
+      topMemoryGroups = GroupingEngine.topGroups(
+        from: groups, by: { Double($0.memoryBytes) }, limit: topListLimit)
+      systemSummary = SystemSummary(
+        cpuPercent: tick.system.cpuPercent,
+        memoryUsedBytes: systemSummary.memoryUsedBytes,
+        memoryTotalBytes: systemSummary.memoryTotalBytes,
+        memoryPressure: systemSummary.memoryPressure,
+        swapUsedBytes: systemSummary.swapUsedBytes)
+      processMemoryMetric = tick.processMemoryMetric
+      evaluateAlerts(
+        groups: groups, convention: tick.convention,
+        logicalCoreCount: tick.logicalCoreCount, now: SuspendingClock.now)
+    case .full:
+      let metadata = Self.currentAppMetadata()
+      let groups = GroupingEngine.group(measurements: tick.processes, metadataByPID: metadata)
 
-    topCPUGroups = GroupingEngine.topGroups(from: groups, by: \.cpuPercent, limit: topListLimit)
-    topMemoryGroups = GroupingEngine.topGroups(
-      from: groups, by: { Double($0.memoryBytes) }, limit: topListLimit)
-    portGroups = PortGroupBuilder.build(
-      sockets: tick.sockets, groups: groups,
-      fallbackNamesByPID: tick.socketFallbackNames)
-    gpu = tick.gpu
-    topGPUApps = tick.gpu?.processPercents.map { percents in
-      GPUUsageBuilder.build(
-        percentByPID: percents, groups: groups,
-        fallbackNamesByPID: tick.gpu?.processNames ?? [:], limit: topListLimit)
+      topCPUGroups = GroupingEngine.topGroups(from: groups, by: \.cpuPercent, limit: topListLimit)
+      topMemoryGroups = GroupingEngine.topGroups(
+        from: groups, by: { Double($0.memoryBytes) }, limit: topListLimit)
+      portGroups = PortGroupBuilder.build(
+        sockets: tick.sockets, groups: groups,
+        fallbackNamesByPID: tick.socketFallbackNames)
+      gpu = tick.gpu
+      topGPUApps = tick.gpu?.processPercents.map { percents in
+        GPUUsageBuilder.build(
+          percentByPID: percents, groups: groups,
+          fallbackNamesByPID: tick.gpu?.processNames ?? [:], limit: topListLimit)
+      }
+      volumes = tick.volumes
+      diskActivity = tick.diskActivity
+      driveHealth = tick.driveHealth
+      systemSummary = tick.system
+      processMemoryMetric = tick.processMemoryMetric
+      lastUpdated = Date()
+      evaluateAlerts(
+        groups: groups, convention: tick.convention,
+        logicalCoreCount: tick.logicalCoreCount, now: SuspendingClock.now)
     }
-    volumes = tick.volumes
-    diskActivity = tick.diskActivity
-    driveHealth = tick.driveHealth
-    systemSummary = tick.system
-    processMemoryMetric = tick.processMemoryMetric
-    lastUpdated = Date()
-    evaluateAlerts(
-      groups: groups, convention: tick.convention,
-      logicalCoreCount: tick.logicalCoreCount, now: SuspendingClock.now)
   }
 
   /// True while something on screen has one sample and needs two: CPU
@@ -299,7 +453,13 @@ final class MonitorStore {
   /// answers it with one quick follow-up sample. A driver that reports
   /// no per-app GPU time has nothing to wait for.
   var awaitsSecondSample: Bool {
+    awaitsSecondSample(for: .full)
+  }
+
+  func awaitsSecondSample(for scope: SamplingScope) -> Bool {
     if systemSummary.cpuPercent == nil { return true }
+    if scope >= .processesAndHost, !topMemoryGroups.isEmpty, topCPUGroups.isEmpty { return true }
+    guard scope == .full else { return false }
     if let gpu, gpu.reportsProcessUsage, topGPUApps == nil { return true }
     let hasCountedDisk = volumes.contains { $0.physicalDisk != nil }
     return hasCountedDisk && diskActivity.isEmpty
@@ -401,7 +561,7 @@ final class MonitorStore {
 
   private func refreshIfActive() async {
     guard isPopoverOpen || needsBackgroundSampling else { return }
-    await refreshNow()
+    await refreshNow(scope: samplingScope)
   }
 
   private func start(resumingAfterPause: Bool = true) {
@@ -430,9 +590,10 @@ final class MonitorStore {
   }
 
   private func runTimerStep(usedQuickFollowUp: Bool) async -> (TimeInterval, Bool)? {
-    await refreshNow()
+    let scope = samplingScope
+    await refreshNow(scope: scope)
     guard !Task.isCancelled else { return nil }
-    if !usedQuickFollowUp, awaitsSecondSample {
+    if !usedQuickFollowUp, awaitsSecondSample(for: scope) {
       return (min(1, samplingInterval), true)
     }
     return (samplingInterval, usedQuickFollowUp)
@@ -441,8 +602,13 @@ final class MonitorStore {
   private func stop() {
     timerTask?.cancel()
     timerTask = nil
+    onDemandRefreshTask?.cancel()
+    onDemandRefreshTask = nil
     refreshTask?.cancel()
     refreshTask = nil
+    inFlightScope = nil
+    inFlightConvention = nil
+    isRefreshing = false
     terminationRefreshTask?.cancel()
     terminationRefreshTask = nil
     refreshGeneration &+= 1
@@ -495,9 +661,10 @@ final class MonitorStore {
       gpuApps: [GPUAppUsage]? = [],
       volumes: [VolumeSnapshot] = [],
       diskActivity: [String: DiskActivity] = [:],
-      driveHealth: [DriveHealth] = []
+      driveHealth: [DriveHealth] = [],
+      canReadDriveHealth: Bool? = nil
     ) -> MonitorStore {
-      let suiteName = "com.vinnycarpenter.SystemHeadroom.preview"
+      let suiteName = "com.vinnycarpenter.SystemHeadroom.preview.\(UUID().uuidString)"
       guard let defaults = UserDefaults(suiteName: suiteName) else {
         preconditionFailure("Could not create preview defaults")
       }
@@ -509,7 +676,8 @@ final class MonitorStore {
           runningApplication: { _ in nil },
           currentStartIdentity: { _ in nil },
           sendSignal: { _, _ in 0 }),
-        alertDelivery: NoOpAlertDelivery())
+        alertDelivery: NoOpAlertDelivery(),
+        driveHealthCapability: (canReadDriveHealth ?? canTerminate) ? .available : .sandboxed)
       store.topCPUGroups = cpuGroups
       store.topMemoryGroups = memoryGroups
       store.portGroups = portGroups

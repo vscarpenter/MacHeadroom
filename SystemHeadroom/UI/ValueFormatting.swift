@@ -1,6 +1,31 @@
 import Foundation
 
 enum ValueFormatting {
+  /// `ByteCountFormatter` is expensive to construct on every row render and
+  /// is not `Sendable`, so guard one shared instance per count style behind an
+  /// `NSLock` (`ByteCountFormatStyle` formats zero as "Zero kB" instead of
+  /// "0 bytes", so keep `ByteCountFormatter` with non-numeric formatting off).
+  private final class LockedByteFormatter: @unchecked Sendable {
+    private let lock = NSLock()
+    private let formatter: ByteCountFormatter
+
+    init(countStyle: ByteCountFormatter.CountStyle) {
+      let formatter = ByteCountFormatter()
+      formatter.countStyle = countStyle
+      formatter.allowsNonnumericFormatting = false
+      self.formatter = formatter
+    }
+
+    func string(fromByteCount value: UInt64) -> String {
+      lock.withLock {
+        formatter.string(fromByteCount: Int64(clamping: value))
+      }
+    }
+  }
+
+  private static let memoryByteFormatter = LockedByteFormatter(countStyle: .memory)
+  private static let diskByteFormatter = LockedByteFormatter(countStyle: .file)
+
   /// Under the machine-capacity convention one full core is only ~7% on
   /// current Apple Silicon, so whole-number rounding rendered nearly every
   /// row as "0%". Keep one decimal below 10 so light usage stays legible.
@@ -16,10 +41,7 @@ enum ValueFormatting {
   }
 
   static func bytes(_ value: UInt64) -> String {
-    let formatter = ByteCountFormatter()
-    formatter.countStyle = .memory
-    formatter.allowsNonnumericFormatting = false
-    return formatter.string(fromByteCount: Int64(clamping: value))
+    memoryByteFormatter.string(fromByteCount: value)
   }
 
   static func value(
@@ -38,13 +60,39 @@ enum ValueFormatting {
     return metric == .residentSize ? "\(formatted) RSS" : formatted
   }
 
+  static func spokenValue(
+    _ metric: MetricKind,
+    for group: AppGroup,
+    memoryMetric: ProcessMemoryMetric
+  ) -> String {
+    switch metric {
+    case .cpu: spokenCPU(group.cpuPercent)
+    case .memory: "\(bytes(group.memoryBytes)) \(memoryMetric.accessibilityName)"
+    }
+  }
+
+  static func spokenValue(
+    _ metric: MetricKind,
+    for measurement: ProcessMeasurement,
+    memoryMetric: ProcessMemoryMetric
+  ) -> String {
+    switch metric {
+    case .cpu: spokenCPU(measurement.cpuPercent)
+    case .memory: "\(bytes(measurement.snapshot.memoryBytes)) \(memoryMetric.accessibilityName)"
+    }
+  }
+
+  private static func spokenCPU(_ value: Double?) -> String {
+    let formatted = percent(value)
+    guard formatted != "—" else { return "CPU usage unavailable" }
+    let number = formatted.hasSuffix("%") ? String(formatted.dropLast()) : formatted
+    return "\(number) percent CPU"
+  }
+
   /// Drive sizes in decimal units, the way Finder counts them. Memory
   /// uses `bytes`, which counts in binary units.
   static func diskBytes(_ value: UInt64) -> String {
-    let formatter = ByteCountFormatter()
-    formatter.countStyle = .file
-    formatter.allowsNonnumericFormatting = false
-    return formatter.string(fromByteCount: Int64(clamping: value))
+    diskByteFormatter.string(fromByteCount: value)
   }
 
   /// Decimal megabytes, one decimal below 10 so a quiet disk still
@@ -64,6 +112,15 @@ enum ValueFormatting {
     guard let activity else { return "R — · W — MB/s" }
     return "R \(megabytesPerSecond(activity.readBytesPerSecond)) · "
       + "W \(megabytesPerSecond(activity.writeBytesPerSecond)) MB/s"
+  }
+
+  static func spokenThroughput(_ activity: DiskActivity?) -> String {
+    guard let activity else { return "waiting for reading" }
+    let read = megabytesPerSecond(activity.readBytesPerSecond)
+    let write = megabytesPerSecond(activity.writeBytesPerSecond)
+    let readText = read == "—" ? "unavailable" : read
+    let writeText = write == "—" ? "unavailable" : write
+    return "reading \(readText), writing \(writeText) megabytes per second"
   }
 
   /// In the unit the reader's region uses for weather, so 38 C reads as
@@ -89,6 +146,9 @@ enum ValueFormatting {
     let elapsed = now.timeIntervalSince(date)
     guard elapsed.isFinite else { return "Updating…" }
     let seconds = Int(exactly: max(0, elapsed.rounded())) ?? .max
-    return seconds < 1 ? "Updated just now" : "Updated \(seconds)s ago"
+    if seconds < 1 { return "Updated just now" }
+    if seconds < 60 { return "Updated \(seconds)s ago" }
+    if seconds < 3600 { return "Updated \(seconds / 60)m ago" }
+    return "Updated \(seconds / 3600)h ago"
   }
 }

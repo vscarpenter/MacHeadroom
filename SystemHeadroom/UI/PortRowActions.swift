@@ -6,6 +6,9 @@ enum PortRowActions {
   /// Rows show up to four badges before the +N chip; the menu mirrors
   /// that cutoff so it never grows past what the row itself shows flat.
   static let flatItemLimit = 4
+  /// Caps how many `/etc/hosts` aliases appear in a port row's submenu or
+  /// flattened VoiceOver action list so large host files stay responsive.
+  static let maxAliasItems = 25
 
   /// A browser can open a TCP listener; there is nothing to open on UDP.
   /// TCP 443 opens over https (and 80/443 drop their default port suffix),

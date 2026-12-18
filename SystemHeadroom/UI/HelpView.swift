@@ -1,28 +1,13 @@
 import SwiftUI
-import AppKit
-import Observation
-
-enum HelpDestination: Hashable {
-  case directEdition
-}
 
 /// A brief, task-oriented guide for the menu-bar app. The process-control
 /// section deliberately follows the running build's capability so the App
 /// Store edition never promises a control it cannot offer.
 struct HelpView: View {
   let store: MonitorStore
-  let directEditionClaimURL: URL?
-  let requestedSection: HelpDestination?
-  @State private var directClaim = DirectEditionClaimModel()
 
-  init(
-    store: MonitorStore,
-    directEditionClaimURL: URL? = AppIdentity.directEditionClaimURL,
-    requestedSection: HelpDestination? = nil
-  ) {
+  init(store: MonitorStore) {
     self.store = store
-    self.directEditionClaimURL = directEditionClaimURL
-    self.requestedSection = requestedSection
   }
 
   var body: some View {
@@ -31,13 +16,10 @@ struct HelpView: View {
         VStack(alignment: .leading, spacing: 6) {
           Text("Using System Headroom")
             .font(.title2.weight(.semibold))
+            .accessibilityAddTraits(.isHeader)
 
           Text("A quick way to see what is using your Mac right now.")
             .foregroundStyle(.secondary)
-        }
-
-        if requestedSection == .directEdition {
-          directEditionTransfer
         }
 
         HelpSection("Start here", systemImage: "menubar.rectangle") {
@@ -112,10 +94,6 @@ struct HelpView: View {
         }
 
         processControls
-
-        if requestedSection != .directEdition {
-          directEditionTransfer
-        }
       }
       .padding(24)
       .frame(maxWidth: .infinity, alignment: .leading)
@@ -138,83 +116,12 @@ struct HelpView: View {
   private var drivesDetail: String {
     let shared =
       "The large number is the free share of your startup drive, counted the way Finder counts it. Disk Activity shows how fast each drive is reading and writing."
-    switch DriveHealthCapability.current {
-    case .available:
+    if store.canReadDriveHealth {
       return shared
         + " SSD Health reports the drive's own wear estimate and any warning it raises."
-    case .sandboxed:
+    } else {
       return shared
         + " SSD health and drive temperature appear only in the Direct edition, because the App Store sandbox blocks a drive's health report."
-    }
-  }
-
-  @ViewBuilder
-  private var directEditionTransfer: some View {
-    if DirectEditionAccessPresentation.isVisible(
-      canTerminate: store.canTerminate,
-      claimEndpoint: directEditionClaimURL
-    ), let endpoint = directEditionClaimURL {
-      HelpSection("Direct edition", systemImage: "arrow.right.circle") {
-        HelpFact(
-          title: "Why there are two editions",
-          detail: "The App Store edition runs in Apple's sandbox. It provides monitoring and App Store updates, but it cannot read Activity Monitor's physical-footprint memory or quit other apps."
-        )
-        HelpFact(
-          title: "What Direct adds",
-          detail: "System Headroom Direct is Developer ID signed and Apple notarized. It uses physical-footprint memory, adds Quit and Force Quit, installs alongside this edition, and keeps itself up to date with built-in update checks."
-        )
-        HelpFact(
-          title: "Included with your purchase",
-          detail: "There is no additional payment or account. Verification sends only your App Store purchase evidence, never process samples, computer names, or preferences."
-        )
-
-        HelpStep(
-          number: 1,
-          title: "Verify your purchase",
-          detail: "System Headroom sends only your App Store purchase evidence to the transfer service."
-        )
-        HelpStep(
-          number: 2,
-          title: "Open the download page",
-          detail: "Your browser opens macheadroom.com with a private link to the notarized installer."
-        )
-        HelpStep(
-          number: 3,
-          title: "Install Direct",
-          detail: "Open the downloaded disk image and drag System Headroom Direct into Applications."
-        )
-
-        switch directClaim.state {
-        case .ready:
-          Button("Verify purchase and continue") {
-            directClaim.claim(using: endpoint)
-          }
-          .help("Verify this App Store purchase, then continue on macheadroom.com.")
-        case .verifying:
-          HStack(spacing: 8) {
-            ProgressView()
-              .controlSize(.small)
-            Text("Verifying your App Store purchase…")
-              .foregroundStyle(.secondary)
-          }
-        case .readyToOpen(let claimURL):
-          Button("Open download page") {
-            NSWorkspace.shared.open(claimURL)
-          }
-          Text("Verify again anytime to download the newest version.")
-            .font(.caption)
-            .foregroundStyle(.secondary)
-        case .failed(let message):
-          Text(message)
-            .font(.caption)
-            .foregroundStyle(.secondary)
-          Button("Try again") {
-            directClaim.claim(using: endpoint)
-          }
-        }
-      }
-      .id(HelpDestination.directEdition)
-      .accessibilityIdentifier("direct-edition-help-section")
     }
   }
 
@@ -224,7 +131,7 @@ struct HelpView: View {
       HelpSection("Process controls", systemImage: "xmark.circle") {
         HelpFact(
           title: "Quit an app group",
-          detail: "Move the pointer over a CPU, Memory, GPU, or Ports row, select the ×, then select Quit? within four seconds to confirm."
+          detail: "Move the pointer over (or focus) a CPU, Memory, or GPU row, select ×, then select Quit? within four seconds to confirm. On Ports rows, choose Quit from the … menu or by Control-clicking the row."
         )
         HelpFact(
           title: "Force Quit only when needed",
@@ -237,39 +144,10 @@ struct HelpView: View {
           title: "This edition monitors only",
           detail: "The App Store edition can show resource use, drives, and listening ports, but macOS sandboxing prevents it from quitting or force quitting other processes."
         )
-        Text("Build: \(TerminationCapability.current.buildFlavorName)")
+        Text("Build: \(store.terminationCapability.buildFlavorName)")
           .font(.caption)
           .foregroundStyle(.secondary)
           .padding(.top, 2)
-      }
-    }
-  }
-}
-
-@MainActor
-@Observable
-private final class DirectEditionClaimModel {
-  enum State: Equatable {
-    case ready
-    case verifying
-    case readyToOpen(URL)
-    case failed(String)
-  }
-
-  private(set) var state: State = .ready
-
-  func claim(using endpoint: URL) {
-    guard state != .verifying else { return }
-    state = .verifying
-
-    Task {
-      do {
-        let claimURL = try await DirectEditionClaimClient(endpoint: endpoint).claim()
-        state = .readyToOpen(claimURL)
-      } catch let error as DirectEditionClaimError {
-        state = .failed(error.localizedDescription)
-      } catch {
-        state = .failed("The transfer service is unavailable. Try again later.")
       }
     }
   }
@@ -294,6 +172,7 @@ private struct HelpSection<Content: View>: View {
     VStack(alignment: .leading, spacing: 10) {
       Label(title, systemImage: systemImage)
         .font(.headline)
+        .accessibilityAddTraits(.isHeader)
 
       VStack(alignment: .leading, spacing: 12) {
         content

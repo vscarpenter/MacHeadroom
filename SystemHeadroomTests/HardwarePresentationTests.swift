@@ -8,12 +8,14 @@ struct GPUPresentationTests {
   private static func gpu(
     utilization: Double = 27, renderer: Double? = 27, tiler: Double? = 12,
     allocated: UInt64? = 5_182_881_792, inUse: UInt64? = 1_850_884_096,
+    totalVRAM: UInt64? = nil, isDedicatedVRAM: Bool = false,
     model: String? = "Apple M4 Pro", cores: Int? = 20, reportsProcessUsage: Bool = true
   ) -> GPUSample {
     GPUSample(
       model: model, coreCount: cores, utilizationPercent: utilization,
       rendererPercent: renderer, tilerPercent: tiler, allocatedMemoryBytes: allocated,
-      inUseMemoryBytes: inUse, reportsProcessUsage: reportsProcessUsage,
+      inUseMemoryBytes: inUse, totalVRAMBytes: totalVRAM, isDedicatedVRAM: isDedicatedVRAM,
+      reportsProcessUsage: reportsProcessUsage,
       processPercents: nil, processNames: [:])
   }
 
@@ -127,6 +129,36 @@ struct GPUPresentationTests {
     let noAllocated = GPUPresentation.statRows(
       Self.gpu(allocated: nil), installedMemoryBytes: 1)
     #expect(noAllocated.map(\.id) == ["gpu-utilization"])
+  }
+
+  @Test("Discrete GPUs scale the memory bar against total VRAM instead of installed RAM")
+  func discreteVRAMScaling() throws {
+    let sample = Self.gpu(
+      allocated: 2_000_000_000, inUse: nil, totalVRAM: 8_000_000_000,
+      model: "AMD Radeon Pro 5500M")
+    let row = try #require(
+      GPUPresentation.statRows(sample, installedMemoryBytes: 64_000_000_000).last)
+    #expect(row.subtitle == "Discrete video memory")
+    #expect(row.usedFraction == 0.25)
+
+    let unknownTotal = Self.gpu(
+      allocated: 2_000_000_000, inUse: nil, totalVRAM: nil, isDedicatedVRAM: true)
+    let unknownRow = try #require(
+      GPUPresentation.statRows(unknownTotal, installedMemoryBytes: 64_000_000_000).last)
+    #expect(unknownRow.subtitle == "Discrete video memory")
+    #expect(unknownRow.usedFraction == nil)
+  }
+
+  @Test("GPU app ranking bars scale on the same 0-100 axis as GPU Utilization and use the glossary")
+  func gpuAppRowPresentation() {
+    let windowServer = GPUAppUsage(
+      groupKey: "gpu-pid:653", name: "WindowServer", bundleIdentifier: nil, representativePID: 653,
+      gpuPercent: 5, processCount: 1, appGroup: nil)
+    #expect(GPUAppRowPresentation.barFraction(for: windowServer) == 0.05)
+    #expect(GPUAppRowPresentation.displayName(for: windowServer) == "Window Server")
+    #expect(
+      GPUAppRowPresentation.accessibilityLabel(for: windowServer)
+        == "Window Server, WindowServer, system process, 5.0 percent of GPU time")
   }
 }
 
@@ -246,10 +278,14 @@ struct DrivesPresentationTests {
     #expect(internalActivity.subtitle == "Macintosh HD")
     #expect(internalActivity.value == "R 0.2 · W 51 MB/s")
     #expect(internalActivity.usedFraction == nil)
+    #expect(
+      internalActivity.accessibilityLabel
+        == "Disk Activity, Macintosh HD, reading 0.2, writing 51 megabytes per second")
 
     let externalActivity = try #require(rows.first { $0.id == "activity:disk6" })
     #expect(externalActivity.subtitle == "Backup")
     #expect(externalActivity.value == "R — · W — MB/s")
+    #expect(externalActivity.accessibilityLabel == "Disk Activity, Backup, waiting for reading")
 
     #expect(
       rows.map(\.id) == ["volume:/", "volume:/Volumes/Backup", "activity:disk0", "activity:disk6"])
@@ -273,38 +309,54 @@ struct DrivesPresentationTests {
     #expect(activity.first?.subtitle == "Macintosh HD, Data")
   }
 
-  @Test("A healthy drive reads Healthy with its wear, and the bar is wear")
+  @Test("A healthy drive reads Healthy with its name and wear, keyed by physical disk")
   func healthyDrive() throws {
     let rows = Self.rows(health: [Self.health()])
 
-    let health = try #require(rows.first { $0.id == "health:0" })
+    let health = try #require(rows.first { $0.id == "health:disk0" })
     #expect(health.title == "SSD Health")
     #expect(health.value == "Healthy")
-    #expect(health.subtitle == "No warnings · 3% wear")
+    #expect(health.subtitle == "Macintosh HD · No warnings · 3% wear")
     #expect(health.usedFraction == 0.03)
+    #expect(!health.isAccented)
 
-    let temperature = try #require(rows.first { $0.id == "temperature:0" })
+    let temperature = try #require(rows.first { $0.id == "temperature:disk0" })
     #expect(temperature.title == "Drive Temperature")
     #expect(temperature.subtitle == "Macintosh HD")
     #expect(temperature.usedFraction == nil)
-    #expect(rows.suffix(2).map(\.id) == ["health:0", "temperature:0"])
+    #expect(rows.suffix(2).map(\.id) == ["health:disk0", "temperature:disk0"])
   }
 
-  @Test("A drive that reports a warning says so")
+  @Test("A drive that reports a warning says so and accents the row")
   func warningDrive() throws {
     let health = try #require(
-      Self.rows(health: [Self.health(warning: 4)]).first { $0.id == "health:0" })
+      Self.rows(health: [Self.health(warning: 4)]).first { $0.id == "health:disk0" })
 
     #expect(health.value == "Check drive")
-    #expect(health.subtitle == "Warning reported · 3% wear")
+    #expect(health.subtitle == "Macintosh HD · Warning reported · 3% wear")
+    #expect(health.isAccented)
+  }
+
+  @Test("Two NVMe drives get distinct disk-keyed IDs and include their volume names")
+  func twoNVMeDrivesDistinguished() throws {
+    let rows = Self.rows(health: [
+      Self.health(warning: 0, used: 3, disk: "disk0"),
+      Self.health(warning: 1, used: 42, disk: "disk6"),
+    ])
+    let internalHealth = try #require(rows.first { $0.id == "health:disk0" })
+    let externalHealth = try #require(rows.first { $0.id == "health:disk6" })
+    #expect(internalHealth.subtitle == "Macintosh HD · No warnings · 3% wear")
+    #expect(!internalHealth.isAccented)
+    #expect(externalHealth.subtitle == "Backup · Warning reported · 42% wear")
+    #expect(externalHealth.isAccented)
   }
 
   @Test("Wear past 100 percent keeps its number and clamps its bar")
   func wearPastEndOfLife() throws {
     let health = try #require(
-      Self.rows(health: [Self.health(used: 130)]).first { $0.id == "health:0" })
+      Self.rows(health: [Self.health(used: 130)]).first { $0.id == "health:disk0" })
 
-    #expect(health.subtitle == "No warnings · 130% wear")
+    #expect(health.subtitle == "Macintosh HD · No warnings · 130% wear")
     #expect(health.usedFraction == 1)
   }
 
@@ -312,15 +364,16 @@ struct DrivesPresentationTests {
   func missingTemperature() {
     let rows = Self.rows(health: [Self.health(kelvin: 0)])
 
-    #expect(rows.contains { $0.id == "health:0" })
-    #expect(!rows.contains { $0.id == "temperature:0" })
+    #expect(rows.contains { $0.id == "health:disk0" })
+    #expect(!rows.contains { $0.id == "temperature:disk0" })
   }
 
   @Test("A SMART device with no matching volume is named generically")
   func unmatchedHealthDevice() throws {
-    let temperature = try #require(
-      Self.rows(health: [Self.health(disk: nil)]).first { $0.id == "temperature:0" })
-
+    let rows = Self.rows(health: [Self.health(disk: nil)])
+    let health = try #require(rows.first { $0.id == "health:0" })
+    #expect(health.subtitle == "NVMe drive · No warnings · 3% wear")
+    let temperature = try #require(rows.first { $0.id == "temperature:0" })
     #expect(temperature.subtitle == "NVMe drive")
   }
 
@@ -333,13 +386,13 @@ struct DrivesPresentationTests {
   func temperatureByLocale() throws {
     let celsius = try #require(
       Self.rows(health: [Self.health()], locale: Self.britain)
-        .first { $0.id == "temperature:0" })
+        .first { $0.id == "temperature:disk0" })
     #expect(celsius.value.contains("38"))
     #expect(celsius.value.contains("C"))
 
     let fahrenheit = try #require(
       Self.rows(health: [Self.health()], locale: Locale(identifier: "en_US"))
-        .first { $0.id == "temperature:0" })
+        .first { $0.id == "temperature:disk0" })
     #expect(fahrenheit.value.contains("100"))
     #expect(fahrenheit.value.contains("F"))
   }

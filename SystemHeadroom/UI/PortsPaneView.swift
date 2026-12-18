@@ -35,92 +35,81 @@ struct PortRowView: View {
   let group: PortGroup
   let store: MonitorStore
   var handler: PortActionHandler = .live
-  @State private var isRowHovered = false
-  @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-  private static let maxBadges = 4
+  private var glossaryEntry: ProcessGlossary.Entry? {
+    PortRowPresentation.glossaryEntry(for: group)
+  }
 
   var body: some View {
-    labeledRow
-      .portRowMenu(for: group, store: store, handler: handler)
-      .onHover { hovering in
-        guard store.canTerminate, group.appGroup != nil else { return }
-        withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.12)) {
-          isRowHovered = hovering
-        }
-      }
-  }
-
-  private var labeledRow: some View {
     HStack(spacing: 8) {
-      Image(nsImage: icon)
-        .resizable()
-        .frame(width: 18, height: 18)
+      HStack(spacing: 8) {
+        Image(nsImage: PortRowPresentation.icon(for: group))
+          .resizable()
+          .frame(width: 18, height: 18)
+          .accessibilityHidden(true)
 
-      Text(group.name)
-        .lineLimit(1)
-
-      if group.isSystem {
-        Text("system")
-          .font(.caption)
-          .foregroundStyle(.secondary)
-          .padding(.horizontal, 5)
-          .padding(.vertical, 1)
-          .background(.quaternary, in: Capsule())
-      }
-
-      Spacer()
-
-      if let appGroup = group.appGroup {
-        QuitAffordanceView(
-          group: appGroup, store: store,
-          accent: .accentColor, secondary: .secondary,
-          isRowHovered: isRowHovered
-        ) {
-          badges
+        if let entry = glossaryEntry {
+          VStack(alignment: .leading, spacing: 1) {
+            Text(entry.friendlyName)
+              .lineLimit(1)
+            Text(group.name)
+              .font(.caption2)
+              .foregroundStyle(.secondary)
+              .lineLimit(1)
+          }
+        } else {
+          Text(group.name)
+            .lineLimit(1)
         }
-      } else {
-        badges
+
+        if group.isSystem {
+          Text("system")
+            .font(.caption)
+            .foregroundStyle(.secondary)
+            .padding(.horizontal, 5)
+            .padding(.vertical, 1)
+            .background(.quaternary, in: Capsule())
+        }
+
+        Spacer(minLength: 8)
+
+        PortBadgesView(ports: group.ports)
       }
+      .accessibilityElement(children: .combine)
+      .accessibilityLabel(PortRowPresentation.accessibilityLabel(for: group))
 
-      PortRowMenuButton(group: group, store: store, handler: handler)
+      PortRowMenuButton(
+        group: group,
+        store: store,
+        handler: handler,
+        accessibilityName: PortRowPresentation.displayName(for: group))
     }
-    .frame(height: 26)
+    .frame(minHeight: 26)
     .contentShape(Rectangle())
-    .accessibilityElement(children: .combine)
-    .accessibilityLabel(accessibilityLabel)
+    .help(PortRowPresentation.helpText(for: group))
+    .accessibilityElement(children: .contain)
+    .portRowMenu(for: group, store: store, handler: handler)
   }
+}
 
-  private var badges: some View {
+/// Shared port badge strip for both popover skins, matching `PortRowActions.flatItemLimit`.
+struct PortBadgesView: View {
+  let ports: [ListeningPort]
+  var overflowColor: Color = .secondary
+
+  var body: some View {
     HStack(spacing: 4) {
-      ForEach(group.ports.prefix(Self.maxBadges), id: \.self) { port in
+      ForEach(ports.prefix(PortRowActions.flatItemLimit), id: \.self) { port in
         PortBadge(port: port)
       }
-      if group.ports.count > Self.maxBadges {
-        Text("+\(group.ports.count - Self.maxBadges)")
+      if ports.count > PortRowActions.flatItemLimit {
+        Text("+\(ports.count - PortRowActions.flatItemLimit)")
           .font(.system(.caption2, design: .monospaced))
-          .foregroundStyle(.secondary)
+          .foregroundStyle(overflowColor)
+          .lineLimit(1)
+          .fixedSize()
       }
     }
-  }
-
-  private var icon: NSImage {
-    if let appGroup = group.appGroup {
-      return AppIconProvider.icon(for: appGroup)
-    }
-    return NSImage(
-      systemSymbolName: "gearshape.fill", accessibilityDescription: group.name)
-      ?? NSImage()
-  }
-
-  private var accessibilityLabel: String {
-    // String(port.number), never interpolation of the UInt16 directly:
-    // port numbers must not pick up locale grouping separators.
-    let portsText = group.ports
-      .map { "\(String($0.number)) \($0.transport.rawValue.uppercased())" }
-      .joined(separator: ", ")
-    let origin = group.isSystem ? ", system process" : ""
-    return "\(group.name)\(origin), listening on \(portsText)"
   }
 }
 
@@ -130,6 +119,8 @@ struct PortBadge: View {
   var body: some View {
     Text(port.transport == .udp ? "\(String(port.number)) udp" : String(port.number))
       .font(.system(.caption2, design: .monospaced))
+      .lineLimit(1)
+      .fixedSize()
       .padding(.horizontal, 5)
       .padding(.vertical, 2)
       .background(.quaternary, in: RoundedRectangle(cornerRadius: 4))

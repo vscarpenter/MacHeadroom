@@ -7,7 +7,18 @@ import os
 @MainActor
 protocol AlertDelivery: AnyObject {
   func requestAuthorization()
+  func requestAuthorization(onComplete: @escaping @MainActor @Sendable () -> Void)
   func deliver(_ alert: CPUAlert)
+  func isAuthorizationDenied() async -> Bool
+}
+
+extension AlertDelivery {
+  func requestAuthorization(onComplete: @escaping @MainActor @Sendable () -> Void) {
+    requestAuthorization()
+    onComplete()
+  }
+
+  func isAuthorizationDenied() async -> Bool { false }
 }
 
 /// Local notifications through UNUserNotificationCenter. The center is
@@ -18,10 +29,13 @@ protocol AlertDelivery: AnyObject {
 /// log, the only field-debugging path this app has.
 @MainActor
 final class NotificationAlertDelivery: NSObject, AlertDelivery, UNUserNotificationCenterDelegate {
-  private static let log = Logger(
-    subsystem: "com.vinnycarpenter.SystemHeadroom", category: "alerts")
+  private static let log = Logger(subsystem: AppIdentity.logSubsystem, category: "alerts")
 
   func requestAuthorization() {
+    requestAuthorization(onComplete: {})
+  }
+
+  func requestAuthorization(onComplete: @escaping @MainActor @Sendable () -> Void) {
     let center = UNUserNotificationCenter.current()
     center.delegate = self
     Task {
@@ -33,6 +47,7 @@ final class NotificationAlertDelivery: NSObject, AlertDelivery, UNUserNotificati
         Self.log.error(
           "notification authorization failed: \(error.localizedDescription, privacy: .public)")
       }
+      onComplete()
     }
   }
 
@@ -53,6 +68,16 @@ final class NotificationAlertDelivery: NSObject, AlertDelivery, UNUserNotificati
           "notification delivery failed for \(alert.groupKey): \(error.localizedDescription, privacy: .public)")
       }
     }
+  }
+
+  func isAuthorizationDenied() async -> Bool {
+    await Self.authorizationStatusIsDenied()
+  }
+
+  /// Read outside `@MainActor` so non-`Sendable` `UNNotificationSettings` does
+  /// not cross an actor boundary under Swift 6 strict concurrency.
+  private nonisolated static func authorizationStatusIsDenied() async -> Bool {
+    await UNUserNotificationCenter.current().notificationSettings().authorizationStatus == .denied
   }
 
   /// Without a delegate, macOS hides a notification while the app is

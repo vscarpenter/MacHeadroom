@@ -13,6 +13,7 @@ struct AboutView: View {
       Image(nsImage: NSApp.applicationIconImage)
         .resizable()
         .frame(width: 64, height: 64)
+        .accessibilityHidden(true)
 
       Text(AppIdentity.displayName)
         .font(.title3.weight(.semibold))
@@ -21,7 +22,7 @@ struct AboutView: View {
         .font(.caption)
         .foregroundStyle(.secondary)
 
-      Text("Build: \(TerminationCapability.current.buildFlavorName)")
+      Text("Build: \(capability.buildFlavorName)")
         .font(.caption)
         .foregroundStyle(.secondary)
 
@@ -40,9 +41,10 @@ struct AboutView: View {
       if UpdaterPresentation.isVisible(capability: capability, hasUpdater: updater != nil),
         let updater
       {
-        Button("Check for Updates…") {
+        Button(updater.hasPendingUpdate ? "Update Available…" : "Check for Updates…") {
           updater.checkForUpdates()
         }
+        .disabled(!updater.canCheckForUpdates)
         .padding(.top, 8)
         .accessibilityIdentifier("check-for-updates-button")
       }

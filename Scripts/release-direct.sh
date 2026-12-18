@@ -2,12 +2,12 @@
 # Produce a customer-downloadable Direct edition. Developer ID signing and
 # accepted notarization are required; this script never publishes anything.
 set -euo pipefail
-cd "$(dirname "$0")/.."
+repo_root="$(cd "$(dirname "$0")/.." && pwd)"
 
 fail() { echo "FAIL: $*" >&2; exit 1; }
 usage() {
   cat <<'HELP'
-Usage: Scripts/release-direct.sh [--preflight] [--output-dir PATH]
+Usage: Scripts/release-direct.sh [--preflight] [--output-dir PATH] [--allow-dirty]
 
 Archive a universal (Apple silicon + Intel), unsandboxed Direct edition,
 notarize and staple the app, then create a signed, notarized DMG with an
@@ -23,7 +23,8 @@ Options:
                      contacting Apple, or uploading anything. Notary profile
                      credentials are verified by Apple only during a release.
   --output-dir PATH  New output directory (must not already exist)
-  --help            Show this help
+  --allow-dirty      Permit archiving when the git working tree is dirty
+  --help             Show this help
 
 Outputs (under build/direct-release/<timestamp>-<unique>/ by default):
   System-Headroom-Direct-<version>-<build>.dmg
@@ -37,17 +38,21 @@ HELP
 }
 
 preflight_only=false
+allow_dirty=false
 requested_output=""
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --preflight) preflight_only=true; shift ;;
+    --allow-dirty) allow_dirty=true; shift ;;
     --output-dir)
-      [[ $# -ge 2 && -n "$2" ]] || fail "--output-dir requires a path"
-      requested_output="$2"; shift 2 ;;
+      [[ $# -ge 2 && -n "$2" && "$2" != --* ]] || fail "--output-dir requires a path"
+      [[ -z "$requested_output" ]] || fail "--output-dir may only be specified once"
+      requested_output="${2:A}"; shift 2 ;;
     --help|-h) usage; exit 0 ;;
     *) fail "unknown option: $1 (see --help)" ;;
   esac
 done
+cd "$repo_root"
 
 # Report all missing prerequisites together. Never generate signing keys or
 # read their private material; only list available code-signing identities.
@@ -65,8 +70,15 @@ xcrun --find stapler >/dev/null 2>&1 || missing "stapler is unavailable in the s
 [[ -n "${DIRECT_DEVELOPER_ID_APPLICATION:-}" ]] || missing "set DIRECT_DEVELOPER_ID_APPLICATION to your Developer ID Application identity"
 [[ -n "${DIRECT_DEVELOPER_TEAM_ID:-}" ]] || missing "set DIRECT_DEVELOPER_TEAM_ID to your Apple Developer Team ID"
 [[ -n "${DIRECT_NOTARY_PROFILE:-}" ]] || missing "set DIRECT_NOTARY_PROFILE to an existing notarytool Keychain profile name"
-if [[ -n "$requested_output" && -e "$requested_output" ]]; then
+if [[ -n "$requested_output" && ( -e "$requested_output" || -L "$requested_output" ) ]]; then
   missing "output directory already exists: $requested_output (choose a new path)"
+fi
+if git rev-parse --is-inside-work-tree >/dev/null 2>&1 && [[ -n "$(git status --porcelain)" ]]; then
+  if [[ "$preflight_only" == false && "$allow_dirty" == false ]]; then
+    missing "working tree has uncommitted changes; commit them or pass --allow-dirty"
+  else
+    echo "WARN: working tree has uncommitted changes" >&2
+  fi
 fi
 if [[ -n "${DIRECT_DEVELOPER_ID_APPLICATION:-}" && -n "${DIRECT_DEVELOPER_TEAM_ID:-}" ]]; then
   if [[ "$DIRECT_DEVELOPER_ID_APPLICATION" != "Developer ID Application: "*" ($DIRECT_DEVELOPER_TEAM_ID)" ]]; then
@@ -80,9 +92,9 @@ fi
 
 # The overlay must inherit the App Store release's version. Read both before
 # archiving so a configuration error does not consume a notarization upload.
-release_settings="$(xcodebuild -project SystemHeadroom.xcodeproj -scheme SystemHeadroom \
+release_settings="$(xcodebuild -project SystemHeadroom.xcodeproj -target SystemHeadroom \
   -configuration Release -showBuildSettings 2>/dev/null)"
-direct_settings="$(xcodebuild -project SystemHeadroom.xcodeproj -scheme SystemHeadroom \
+direct_settings="$(xcodebuild -project SystemHeadroom.xcodeproj -target SystemHeadroom \
   -configuration Release -xcconfig Configuration/Direct.xcconfig -showBuildSettings 2>/dev/null)"
 setting() { awk -v key="$1" -F ' = ' '$1 ~ "^[[:space:]]*" key "$" { print $2; exit }'; }
 expected_version="$(setting MARKETING_VERSION <<<"$release_settings")"
@@ -159,10 +171,10 @@ if entitlements.get("com.apple.security.get-task-allow"):
     sys.exit("FAIL: Direct archive has the debugger entitlement enabled")
 '
 signature="$(codesign -d --verbose=4 "$app" 2>&1)"
-[[ "$signature" == *"Authority=$DIRECT_DEVELOPER_ID_APPLICATION"* ]] || fail "archive is not signed with the requested Developer ID identity"
-[[ "$signature" == *"TeamIdentifier=$DIRECT_DEVELOPER_TEAM_ID"* ]] || fail "archive is signed by an unexpected team"
-[[ "$signature" == *"(runtime)"* ]] || fail "archive is missing the hardened runtime"
-[[ "$signature" == *"Timestamp="* ]] || fail "archive signature has no secure timestamp"
+grep -Fqx "Authority=$DIRECT_DEVELOPER_ID_APPLICATION" <<<"$signature" || fail "archive is not signed with the requested Developer ID identity"
+grep -Fqx "TeamIdentifier=$DIRECT_DEVELOPER_TEAM_ID" <<<"$signature" || fail "archive is signed by an unexpected team"
+grep -Eq '^CodeDirectory .*flags=0x[0-9a-fA-F]+\(([^)]*,)?runtime(,[^)]*)?\)' <<<"$signature" || fail "archive is missing the hardened runtime"
+grep -Eq '^Timestamp=' <<<"$signature" || fail "archive signature has no secure timestamp"
 
 version="$(plutil -extract CFBundleShortVersionString raw "$info")"
 build="$(plutil -extract CFBundleVersion raw "$info")"

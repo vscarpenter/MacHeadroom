@@ -4,11 +4,8 @@ PRODUCT_NAME = $(APP_DISPLAY_NAME)
 PRODUCT_MODULE_NAME = SystemHeadroom
 // Preserve the established App Store identity so existing installs receive this update.
 PRODUCT_BUNDLE_IDENTIFIER = com.vinnycarpenter.MacHeadroom
-// Leave blank unless the App Store build has an approved, HTTPS claim service.
-// The client treats a missing value as unavailable and makes no network calls.
-DIRECT_EDITION_CLAIM_URL =
-MARKETING_VERSION = 1.6.0
-CURRENT_PROJECT_VERSION = 18
+MARKETING_VERSION = 1.6.1
+CURRENT_PROJECT_VERSION = 19
 
 SDKROOT = macosx
 SUPPORTED_PLATFORMS = macosx

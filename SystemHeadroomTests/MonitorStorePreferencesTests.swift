@@ -146,6 +146,68 @@ struct MonitorStorePreferencesTests {
     #expect(defaults.double(forKey: "samplingInterval") == 3_600)
   }
 
+  @Test("Store exposes injected capabilities, initial refresh state, and denied notification status")
+  @MainActor
+  func capabilitiesAndNotificationStatus() async throws {
+    @MainActor
+    final class DeniedAlertDelivery: AlertDelivery {
+      var denied = true
+      func requestAuthorization() {}
+      func deliver(_ alert: CPUAlert) {}
+      func isAuthorizationDenied() async -> Bool { denied }
+    }
+
+    let (suiteName, defaults) = try makeDefaults()
+    defer { defaults.removePersistentDomain(forName: suiteName) }
+    let delivery = DeniedAlertDelivery()
+    let store = MonitorStore(
+      defaults: defaults,
+      capability: .available,
+      alertDelivery: delivery,
+      driveHealthCapability: .available)
+
+    #expect(store.isRefreshing == false)
+    #expect(store.canReadDriveHealth)
+    #expect(store.terminationCapability == .available)
+    #expect(store.notificationsDenied == false)
+
+    await store.refreshNotificationStatus()
+    #expect(store.notificationsDenied)
+
+    delivery.denied = false
+    await store.refreshNotificationStatus()
+    #expect(store.notificationsDenied == false)
+
+    // Enabling alerts waits for requestAuthorization completion before refreshing status.
+    @MainActor
+    final class DeferredDeniedDelivery: AlertDelivery {
+      var denied = false
+      var completion: (@MainActor @Sendable () -> Void)?
+      func requestAuthorization() {}
+      func requestAuthorization(onComplete: @escaping @MainActor @Sendable () -> Void) {
+        completion = onComplete
+      }
+      func deliver(_ alert: CPUAlert) {}
+      func isAuthorizationDenied() async -> Bool { denied }
+    }
+
+    let (suite2, defaults2) = try makeDefaults()
+    defer { defaults2.removePersistentDomain(forName: suite2) }
+    let deferred = DeferredDeniedDelivery()
+    let store2 = MonitorStore(defaults: defaults2, alertDelivery: deferred)
+    store2.cpuAlertsEnabled = true
+    defer { store2.cpuAlertsEnabled = false }
+    #expect(store2.notificationsDenied == false)
+
+    deferred.denied = true
+    deferred.completion?()
+    let deadline = ContinuousClock.now.advanced(by: .seconds(5))
+    while !store2.notificationsDenied, ContinuousClock.now < deadline {
+      try await Task.sleep(for: .milliseconds(10))
+    }
+    #expect(store2.notificationsDenied)
+  }
+
   private func makeDefaults() throws -> (String, UserDefaults) {
     let suiteName = "com.vinnycarpenter.SystemHeadroomTests.preferences.\(UUID().uuidString)"
     let defaults = try #require(UserDefaults(suiteName: suiteName))

@@ -33,10 +33,20 @@ def now():
     return datetime.now(timezone.utc).isoformat()
 
 
-def write_json(path, value):
-    temporary = path.with_name(path.name + ".tmp")
-    temporary.write_text(json.dumps(value, indent=2) + "\n")
-    temporary.replace(path)
+def write_json(path, value, mode=0o600):
+    descriptor, name = tempfile.mkstemp(prefix=f".{path.name}.", dir=path.parent)
+    temporary = Path(name)
+    try:
+        with os.fdopen(descriptor, "w", encoding="utf-8") as stream:
+            stream.write(json.dumps(value, indent=2) + "\n")
+            stream.flush()
+            os.fsync(stream.fileno())
+        if mode is not None:
+            temporary.chmod(mode)
+        os.replace(temporary, path)
+    except BaseException:
+        temporary.unlink(missing_ok=True)
+        raise
 
 
 def configuration(path):
@@ -117,8 +127,7 @@ def setup(path, overrides, site_config=None):
         except (ReleaseError, OSError):
             pass
     path.parent.mkdir(parents=True, exist_ok=True)
-    write_json(path, config)
-    path.chmod(0o600)
+    write_json(path, config, mode=0o600)
     print(f"Saved non-secret release settings: {path}")
     if not config["DIRECT_DEVELOPER_ID_APPLICATION"]:
         print("Install a Developer ID Application certificate in Xcode → Settings → Accounts → Manage Certificates, then run setup again.")
@@ -211,7 +220,10 @@ class Run:
                 result = subprocess.run(command, cwd=ROOT, env=self.env, stdout=stream, stderr=subprocess.STDOUT)
             if result.returncode:
                 raise ReleaseError(f"{label} failed (exit {result.returncode}); see {log}")
-            if require_tests and not re.search(r"Test run with [1-9][0-9]* tests .* passed", log.read_text()):
+            if require_tests and not re.search(
+                r"Test run with [1-9][0-9]* tests? .* passed",
+                log.read_text(encoding="utf-8", errors="replace"),
+            ):
                 raise ReleaseError(f"{label} did not execute a passing Swift test suite; see {log}")
             step["status"] = "passed"
         except (ReleaseError, OSError, KeyboardInterrupt):
@@ -224,13 +236,21 @@ class Run:
 
     def artifact(self):
         release = self.state.get("releaseDirectory")
-        if not release:
+        if not isinstance(release, str) or not release:
             raise ReleaseError("This run has no successful notarized release to stage or publish")
-        metadata = json.loads((self.directory / release / "release.json").read_text())
+        release_path = (self.directory / release).resolve()
+        if not release_path.is_relative_to(self.directory) or release_path == self.directory:
+            raise ReleaseError("Invalid release directory in workflow receipt")
+        receipt_path = (release_path / "release.json").resolve()
+        if not receipt_path.is_relative_to(release_path) or not receipt_path.is_file():
+            raise ReleaseError("Invalid release receipt in release directory")
+        metadata = json.loads(receipt_path.read_text())
         name = metadata["dmg"]
         if not isinstance(name, str) or Path(name).name != name or not name.endswith(".dmg"):
             raise ReleaseError("Invalid DMG filename in release receipt")
-        artifact = self.directory / release / name
+        artifact = (release_path / name).resolve()
+        if not artifact.is_relative_to(release_path) or not artifact.is_file():
+            raise ReleaseError("Invalid DMG filename in release receipt")
         with artifact.open("rb") as stream:
             digest = hashlib.sha256()
             for chunk in iter(lambda: stream.read(1024 * 1024), b""):
@@ -239,30 +259,51 @@ class Run:
             raise ReleaseError("DMG changed since notarization; refusing to stage or publish")
         return artifact
 
-    def stage(self, publish=False):
+    def stage(self, publish=False, allow_dirty=False):
         artifact = self.artifact()
+        was_published = self.state.get("status") == "published"
         if publish and self.state.get("status") not in ("staged", "published", "publish-failed"):
             raise ReleaseError("Stage the release successfully before publishing it")
         label = "publish" if publish else "stage"
         output = self.directory / f"{label}-{len(self.state['steps']) + 1:02d}"
+        command = ["Scripts/publish-direct.sh", "--publish" if publish else "--stage-only",
+                   "--output-dir", str(output)]
+        if allow_dirty:
+            command.append("--allow-dirty")
+        command.append(str(artifact))
         try:
-            self.step(label, ["Scripts/publish-direct.sh", "--publish" if publish else "--stage-only",
-                             "--output-dir", str(output), str(artifact)])
+            self.step(label, command)
             if publish:
                 receipt = json.loads((output / "publish.json").read_text())
                 self.state["publication"] = receipt
             self.state["stagingDirectory"] = str(output)
-            self.state["status"] = "published" if publish else "staged"
+            if publish or not was_published:
+                self.state["status"] = "published" if publish else "staged"
         except (ReleaseError, OSError, ValueError, KeyboardInterrupt):
-            self.state["status"] = "publish-failed" if publish else "stage-failed"
+            if publish:
+                self.state["status"] = "publish-failed"
+            elif was_published:
+                self.state["status"] = "published"
+            else:
+                self.state["status"] = "stage-failed"
             raise
         finally:
             self.save()
         print(f"{self.state['status'].capitalize()}: {self.directory}")
 
 
-def prepare(env, output):
+def check_clean_worktree(env):
+    if not (ROOT / ".git").exists():
+        return
+    status = capture(["git", "status", "--porcelain"], env)
+    if status:
+        raise ReleaseError("Working tree has uncommitted changes; commit them or pass --allow-dirty")
+
+
+def prepare(env, output, allow_dirty=False):
     # Fail early before spending time compiling or sending an app to Apple.
+    if not allow_dirty:
+        check_clean_worktree(env)
     capture(["Scripts/fetch-sparkle.sh"], env)
     doctor(env, online=True)
     if output is None:
@@ -281,7 +322,10 @@ def prepare(env, output):
                           "CODE_SIGN_STYLE=Manual",
                           f"CODE_SIGN_IDENTITY={env['DIRECT_DEVELOPER_ID_APPLICATION']}",
                           f"DEVELOPMENT_TEAM={env['DIRECT_DEVELOPER_TEAM_ID']}"], require_tests=True)
-    run.step("notarized-release", ["Scripts/release-direct.sh", "--output-dir", str(run.directory / "release")])
+    release_command = ["Scripts/release-direct.sh", "--output-dir", str(run.directory / "release")]
+    if allow_dirty:
+        release_command.append("--allow-dirty")
+    run.step("notarized-release", release_command)
     run.state["releaseDirectory"] = "release"
     run.save()
     run.stage()
@@ -304,9 +348,12 @@ def main():
     bump.add_argument("--build")
     build = commands.add_parser("prepare", help="Test, archive, notarize, and stage; never upload to the website")
     build.add_argument("--output-dir", type=Path)
+    build.add_argument("--allow-dirty", action="store_true", help="Permit preparing from a dirty git working tree")
     for name in ("stage", "publish", "status"):
         command = commands.add_parser(name, help={"stage": "Retry staging an already notarized run", "publish": "Publish the reviewed run without rebuilding", "status": "Show release state and logs"}[name])
         command.add_argument("run", type=Path, help="Directory printed by prepare (contains workflow.json)")
+        if name == "publish":
+            command.add_argument("--allow-dirty", action="store_true", help="Permit publishing from a dirty git working tree")
     args = parser.parse_args()
     if args.command == "setup":
         setup(args.config, args.set, args.site_config)
@@ -327,7 +374,7 @@ def main():
             command += ["--build", args.build]
         print(capture(command, env))
     elif args.command == "prepare":
-        prepare(env, args.output_dir)
+        prepare(env, args.output_dir, allow_dirty=args.allow_dirty)
     else:
         run = Run(args.run, env)
         if args.command == "status":
@@ -335,7 +382,7 @@ def main():
         else:
             if args.command == "publish":
                 doctor(env, online=True, publishing=True)
-            run.stage(publish=args.command == "publish")
+            run.stage(publish=args.command == "publish", allow_dirty=getattr(args, "allow_dirty", False))
 
 
 if __name__ == "__main__":

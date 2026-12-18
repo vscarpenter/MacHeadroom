@@ -49,8 +49,7 @@ struct ProcessTerminator {
   var currentStartIdentity: (Int32) -> String?
   var sendSignal: (Int32, Int32) -> Int32
 
-  private static let log = Logger(
-    subsystem: "com.vinnycarpenter.SystemHeadroom", category: "termination")
+  private static let log = Logger(subsystem: AppIdentity.logSubsystem, category: "termination")
 
   static func live() -> ProcessTerminator {
     ProcessTerminator(

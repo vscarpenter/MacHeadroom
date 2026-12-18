@@ -60,6 +60,23 @@ enum HostSampler {
   /// global under Swift 6.
   private static let hostPort: mach_port_t = mach_host_self()
 
+  /// Boot-constant values read once rather than every tick.
+  private static let pageSize: vm_size_t? = {
+    var value: vm_size_t = 0
+    guard host_page_size(hostPort, &value) == KERN_SUCCESS, value > 0 else { return nil }
+    return value
+  }()
+
+  private static let totalMemoryBytes: UInt64? = {
+    var value: UInt64 = 0
+    var size = MemoryLayout<UInt64>.size
+    guard sysctlbyname("hw.memsize", &value, &size, nil, 0) == 0,
+      size == MemoryLayout<UInt64>.size,
+      value > 0
+    else { return nil }
+    return value
+  }()
+
   static func sampleCPUTicks() -> HostCPUTicks? {
     var cpuLoad = host_cpu_load_info_data_t()
     var count = mach_msg_type_number_t(
@@ -89,17 +106,12 @@ enum HostSampler {
         host_statistics64(hostPort, HOST_VM_INFO64, intPointer, &count)
       }
     }
-    var pageSize: vm_size_t = 0
     guard statsResult == KERN_SUCCESS,
-      host_page_size(hostPort, &pageSize) == KERN_SUCCESS,
-      pageSize > 0
+      let pageSize,
+      let totalBytes = totalMemoryBytes
     else {
       return nil
     }
-
-    var totalBytes: UInt64 = 0
-    var size = MemoryLayout<UInt64>.size
-    guard sysctlbyname("hw.memsize", &totalBytes, &size, nil, 0) == 0 else { return nil }
 
     let usedPages =
       UInt64(stats.active_count) + UInt64(stats.wire_count)

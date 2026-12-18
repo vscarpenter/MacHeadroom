@@ -2,12 +2,9 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
-	<!-- Custom keys only. Xcode merges this file with the generated
-	     Info.plist (GENERATE_INFOPLIST_FILE stays YES); INFOPLIST_KEY_
-	     passthrough silently drops keys Xcode does not know, which is why
-	     DirectEditionClaimURL lives here. Sparkle keys are Direct-only and
-	     are written by Scripts/embed-sparkle.sh, never by this file. -->
-	<key>DirectEditionClaimURL</key>
-	<string>$(DIRECT_EDITION_CLAIM_URL)</string>
+	<!-- Custom keys for the App Store flavor only (merged with Xcode's
+	     generated Info.plist while GENERATE_INFOPLIST_FILE stays YES).
+	     Sparkle keys are Direct-only and live in SystemHeadroom/InfoDirect.plist,
+	     selected by Configuration/Direct.xcconfig's INFOPLIST_FILE override. -->
 </dict>
 </plist>

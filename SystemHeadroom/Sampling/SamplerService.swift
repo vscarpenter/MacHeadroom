@@ -21,6 +21,7 @@ actor SamplerService {
   private var cachedStartupSpace: (available: UInt64, important: UInt64)?
   private var lastPhysicalDisks: Set<String>?
   private var driveHealth: [DriveHealth] = []
+  private var lastTickWasFull = false
   private let timebase: mach_timebase_info_data_t
   private let logicalCoreCount: Int
   private let processMemoryMetric: ProcessMemoryMetric
@@ -46,10 +47,8 @@ actor SamplerService {
     let diskCounters: [String: DiskCounters]
   }
 
-  private static let log = Logger(
-    subsystem: "com.vinnycarpenter.SystemHeadroom", category: "ports")
-  private static let hardwareLog = Logger(
-    subsystem: "com.vinnycarpenter.SystemHeadroom", category: "hardware")
+  private static let log = Logger(subsystem: AppIdentity.logSubsystem, category: "ports")
+  private static let hardwareLog = Logger(subsystem: AppIdentity.logSubsystem, category: "hardware")
 
   init(
     timebase: mach_timebase_info_data_t = SamplerService.currentTimebase(),
@@ -98,30 +97,43 @@ actor SamplerService {
   /// time: the store sets it on the first tick after sampling restarts.
   /// The GPU and disk deltas then prime again rather than average over
   /// however long the popover was closed.
-  func tick(convention: CPUConvention, resumingAfterPause: Bool = false) -> MonitorTick {
+  func tick(
+    convention: CPUConvention,
+    resumingAfterPause: Bool = false,
+    scope: SamplingScope = .full
+  ) -> MonitorTick {
+    if scope == .hostCPUOnly {
+      let hostTicks = HostSampler.sampleCPUTicks()
+      let hostPercent = hostTicks.flatMap { current in
+        HostCPUDelta.percent(previous: previousHostTicks, current: current)
+      }
+      previousHostTicks = hostTicks
+      lastTickWasFull = false
+      return MonitorTick(
+        processes: [],
+        system: SystemSummary(cpuPercent: hostPercent, memoryUsedBytes: 0, memoryTotalBytes: 0),
+        processMemoryMetric: processMemoryMetric,
+        convention: convention,
+        logicalCoreCount: logicalCoreCount,
+        sockets: nil,
+        socketFallbackNames: [:],
+        gpu: nil,
+        volumes: [],
+        diskActivity: [:],
+        driveHealth: [],
+        scope: .hostCPUOnly
+      )
+    }
+
     let now = DispatchTime.now().uptimeNanoseconds
     let table = ProcessTableSampler.sampleTable(memoryMetric: processMemoryMetric)
     let snapshots = table.snapshots
     let wallTime = previousTimestamp.flatMap { now > $0 ? now - $0 : nil } ?? 0
 
-    let sockets = PortTableParser.listeningSockets(
-      tcpTable: PortTableSampler.fetchTCPTable(),
-      udpTable: PortTableSampler.fetchUDPTable())
-    // Log the failure transition once, not every tick: a persistent
-    // seatbelt or layout change would otherwise spam a fault per tick.
-    if sockets == nil, !lastSocketsFailed {
-      Self.log.fault("port table fetch or parse failed; ports pane unavailable")
-    }
-    lastSocketsFailed = sockets == nil
-
     let snapshotsByPID = Dictionary(
       snapshots.map { ($0.pid, $0) },
       uniquingKeysWith: { first, _ in first }
     )
-    var socketFallbackNames: [Int32: String] = [:]
-    for record in sockets ?? [] where snapshotsByPID[record.pid] == nil {
-      socketFallbackNames[record.pid] = table.commandNamesByPID[record.pid]
-    }
 
     let measurements = snapshots.map { snapshot -> ProcessMeasurement in
       let previous = previousSnapshotsByPID[snapshot.pid]
@@ -141,7 +153,48 @@ actor SamplerService {
       return ProcessMeasurement(snapshot: snapshot, cpuPercent: percent)
     }
 
-    if resumingAfterPause {
+    if scope == .processesAndHost {
+      let hostTicks = HostSampler.sampleCPUTicks()
+      let hostPercent = hostTicks.flatMap { current in
+        HostCPUDelta.percent(previous: previousHostTicks, current: current)
+      }
+      previousSnapshotsByPID = snapshotsByPID
+      previousHostTicks = hostTicks
+      previousTimestamp = now
+      lastTickWasFull = false
+      return MonitorTick(
+        processes: measurements,
+        system: SystemSummary(cpuPercent: hostPercent, memoryUsedBytes: 0, memoryTotalBytes: 0),
+        processMemoryMetric: processMemoryMetric,
+        convention: convention,
+        logicalCoreCount: logicalCoreCount,
+        sockets: nil,
+        socketFallbackNames: [:],
+        gpu: nil,
+        volumes: [],
+        diskActivity: [:],
+        driveHealth: [],
+        scope: .processesAndHost
+      )
+    }
+
+    let sockets = PortTableParser.listeningSockets(
+      tcpTable: PortTableSampler.fetchTCPTable(),
+      udpTable: PortTableSampler.fetchUDPTable())
+    // Log the failure transition once, not every tick: a persistent
+    // seatbelt or layout change would otherwise spam a fault per tick.
+    if sockets == nil, !lastSocketsFailed {
+      Self.log.fault("port table fetch or parse failed; ports pane unavailable")
+    }
+    lastSocketsFailed = sockets == nil
+
+    var socketFallbackNames: [Int32: String] = [:]
+    for record in sockets ?? [] where snapshotsByPID[record.pid] == nil {
+      socketFallbackNames[record.pid] = table.commandNamesByPID[record.pid]
+    }
+
+    let hardwareResuming = resumingAfterPause || !lastTickWasFull
+    if hardwareResuming {
       hardwareBaseline = nil
       lastGPUPercents = nil
       lastDiskActivity = [:]
@@ -149,7 +202,7 @@ actor SamplerService {
     let hardware = sampleHardware(
       now: now,
       startIdentitiesByPID: table.startIdentitiesByPID,
-      resumingAfterPause: resumingAfterPause)
+      resumingAfterPause: hardwareResuming)
 
     let hostTicks = HostSampler.sampleCPUTicks()
     let hostMemory = HostSampler.sampleMemory()
@@ -162,6 +215,7 @@ actor SamplerService {
     previousSnapshotsByPID = snapshotsByPID
     previousHostTicks = hostTicks
     previousTimestamp = now
+    lastTickWasFull = true
 
     return MonitorTick(
       processes: measurements,
@@ -180,7 +234,8 @@ actor SamplerService {
       gpu: hardware.gpu,
       volumes: hardware.volumes,
       diskActivity: hardware.activity,
-      driveHealth: driveHealth
+      driveHealth: driveHealth,
+      scope: .full
     )
   }
 
@@ -239,6 +294,8 @@ actor SamplerService {
         tilerPercent: reading.tilerUtilizationPercent,
         allocatedMemoryBytes: reading.allocatedMemoryBytes,
         inUseMemoryBytes: reading.inUseMemoryBytes,
+        totalVRAMBytes: reading.totalVRAMBytes,
+        isDedicatedVRAM: reading.isDedicatedVRAM,
         reportsProcessUsage: reading.reportsClientUsage,
         processPercents: reading.reportsClientUsage ? percents : nil,
         processNames: reading.clientNamesByPID)

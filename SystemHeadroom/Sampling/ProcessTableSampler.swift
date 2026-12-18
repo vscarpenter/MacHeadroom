@@ -101,20 +101,27 @@ enum ProcessTableSampler {
     for pid: Int32,
     memoryMetric: ProcessMemoryMetric
   ) -> (cpuTimeTicks: UInt64, memoryBytes: UInt64)? {
+    if memoryMetric == .physicalFootprint {
+      // `rusage_info_v2` returns both Mach absolute CPU ticks and physical
+      // footprint in one call, avoiding a redundant `proc_pidinfo` per process.
+      guard let usage = resourceUsage(for: pid),
+        let memoryBytes = memoryMetric.value(
+          residentBytes: 0,
+          physicalFootprintBytes: usage.ri_phys_footprint)
+      else { return nil }
+      return (usage.ri_user_time + usage.ri_system_time, memoryBytes)
+    }
+
     var taskInfo = proc_taskinfo()
     let expectedBytes = Int32(MemoryLayout<proc_taskinfo>.size)
     let returnedBytes = withUnsafeMutablePointer(to: &taskInfo) { pointer in
       proc_pidinfo(pid, PROC_PIDTASKINFO, 0, UnsafeMutableRawPointer(pointer), expectedBytes)
     }
     guard returnedBytes == expectedBytes else { return nil }
-    let footprint =
-      memoryMetric == .physicalFootprint
-      ? physicalFootprintBytes(for: pid)
-      : nil
     guard
       let memoryBytes = memoryMetric.value(
         residentBytes: taskInfo.pti_resident_size,
-        physicalFootprintBytes: footprint)
+        physicalFootprintBytes: nil)
     else { return nil }
     return (taskInfo.pti_total_user + taskInfo.pti_total_system, memoryBytes)
   }
@@ -124,6 +131,10 @@ enum ProcessTableSampler {
   /// the sweep by ProcessMemoryMetric so the App Store build never makes a
   /// guaranteed-to-fail call per process.
   static func physicalFootprintBytes(for pid: Int32) -> UInt64? {
+    resourceUsage(for: pid)?.ri_phys_footprint
+  }
+
+  private static func resourceUsage(for pid: Int32) -> rusage_info_v2? {
     var usage = rusage_info_v2()
     let result = withUnsafeMutablePointer(to: &usage) { pointer in
       pointer.withMemoryRebound(to: rusage_info_t?.self, capacity: 1) {
@@ -131,7 +142,7 @@ enum ProcessTableSampler {
       }
     }
     guard result == 0 else { return nil }
-    return usage.ri_phys_footprint
+    return usage
   }
 }
 

@@ -3,7 +3,7 @@ import Foundation
 /// One row of the GPU or Drives pane. Both popover appearances draw the
 /// same values, so every string and number is decided here, away from
 /// SwiftUI, where a fixture can pin it.
-struct StatRow: Equatable, Identifiable {
+struct StatRow: Sendable, Equatable, Identifiable {
   let id: String
   /// SF Symbol name for the row's icon.
   let symbol: String
@@ -14,15 +14,18 @@ struct StatRow: Equatable, Identifiable {
   /// means the same thing. nil draws no bar.
   let usedFraction: Double?
   let isAccented: Bool
+  var accessibilityLabelOverride: String? = nil
 
-  var accessibilityLabel: String { "\(title), \(value), \(subtitle)" }
+  var accessibilityLabel: String {
+    accessibilityLabelOverride ?? "\(title), \(value), \(subtitle)"
+  }
 }
 
 /// What a hardware pane draws. A missing reading means one of two
 /// things: nothing has been sampled yet, or this Mac does not report it.
 /// The popover opens before the first sample lands, so the two must not
 /// share a message.
-enum HardwarePaneState: Equatable {
+enum HardwarePaneState: Sendable, Equatable {
   case waiting
   case unavailable
   case ready
@@ -31,7 +34,7 @@ enum HardwarePaneState: Equatable {
 }
 
 /// What the "Top GPU apps" ranking draws under the stat rows.
-enum GPURankingState: Equatable {
+enum GPURankingState: Sendable, Equatable {
   /// The driver publishes no per-app GPU time on this Mac.
   case unreported
   /// The counters do not yet span a usable window.
@@ -81,16 +84,25 @@ enum GPUPresentation {
         isAccented: true)
     ]
     if let allocated = gpu.allocatedMemoryBytes {
+      let isDiscrete = gpu.isDedicatedVRAM || gpu.totalVRAMBytes != nil
+      let capacity = isDiscrete ? (gpu.totalVRAMBytes ?? 0) : installedMemoryBytes
+      let subtitle: String
+      if let inUse = gpu.inUseMemoryBytes {
+        subtitle = "\(ValueFormatting.bytes(inUse)) in active use"
+      } else if isDiscrete {
+        subtitle = "Discrete video memory"
+      } else {
+        subtitle = "Shared with system memory"
+      }
       rows.append(
         StatRow(
           id: "gpu-memory",
           symbol: "memorychip",
           title: "GPU Memory",
-          subtitle: gpu.inUseMemoryBytes.map { "\(ValueFormatting.bytes($0)) in active use" }
-            ?? "Shared with system memory",
+          subtitle: subtitle,
           value: ValueFormatting.bytes(allocated),
-          usedFraction: installedMemoryBytes > 0
-            ? min(Double(allocated) / Double(installedMemoryBytes), 1) : nil,
+          usedFraction: capacity > 0
+            ? min(Double(allocated) / Double(capacity), 1) : nil,
           isAccented: false))
     }
     return rows
@@ -191,34 +203,44 @@ enum DrivesPresentation {
     }
 
     for disk in disksInOrder {
+      let subtitle = (namesByDisk[disk] ?? []).joined(separator: ", ")
+      let diskActivity = activity[disk]
+      let spoken =
+        subtitle.isEmpty
+        ? "Disk Activity, \(ValueFormatting.spokenThroughput(diskActivity))"
+        : "Disk Activity, \(subtitle), \(ValueFormatting.spokenThroughput(diskActivity))"
       rows.append(
         StatRow(
           id: "activity:\(disk)",
           symbol: "waveform.path.ecg",
           title: "Disk Activity",
-          subtitle: (namesByDisk[disk] ?? []).joined(separator: ", "),
-          value: ValueFormatting.throughput(activity[disk]),
+          subtitle: subtitle,
+          value: ValueFormatting.throughput(diskActivity),
           usedFraction: nil,
-          isAccented: false))
+          isAccented: false,
+          accessibilityLabelOverride: spoken))
     }
 
     for (index, drive) in health.enumerated() {
       let driveName =
         drive.physicalDisk.flatMap { namesByDisk[$0] }?.joined(separator: ", ") ?? "NVMe drive"
+      let healthID = drive.physicalDisk.map { "health:\($0)" } ?? "health:\(index)"
       rows.append(
         StatRow(
-          id: "health:\(index)",
+          id: healthID,
           symbol: "heart",
           title: "SSD Health",
-          subtitle: "\(drive.hasWarning ? "Warning reported" : "No warnings") · "
+          subtitle: "\(driveName) · \(drive.hasWarning ? "Warning reported" : "No warnings") · "
             + "\(drive.percentageUsed)% wear",
           value: drive.hasWarning ? "Check drive" : "Healthy",
-          usedFraction: min(Double(drive.percentageUsed) / 100, 1),
-          isAccented: false))
+          usedFraction: min(max(Double(drive.percentageUsed) / 100, 0), 1),
+          isAccented: drive.hasWarning))
       if let celsius = drive.temperatureCelsius {
+        let temperatureID =
+          drive.physicalDisk.map { "temperature:\($0)" } ?? "temperature:\(index)"
         rows.append(
           StatRow(
-            id: "temperature:\(index)",
+            id: temperatureID,
             symbol: "thermometer.medium",
             title: "Drive Temperature",
             subtitle: driveName,
