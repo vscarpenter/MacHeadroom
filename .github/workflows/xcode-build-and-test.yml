@@ -132,8 +132,8 @@ jobs:
         run: Scripts/build-direct.sh --ad-hoc
 
       - name: Package the Direct build
-        # The artifact service's own zip drops file permissions, and the
-        # app's executables need them. ditto keeps the bundle intact.
+        # ditto stores the 9 symlinks inside Sparkle.framework. A framework
+        # bundle is malformed without them.
         run: |
           ditto -c -k --sequesterRsrc --keepParent \
             "build/direct/Build/Products/Release/System Headroom Direct.app" \
@@ -143,10 +143,14 @@ jobs:
         # For testing a commit on a Mac. The build is ad-hoc signed and not
         # notarized, so it is never a customer download. Fork pull requests
         # skip the upload, so this repository hosts only its own code's builds.
+        #
+        # Keep the default archive setting. `gh run download` unpacks the
+        # artifact and writes symlinks as plain files (measured Dec 18, 2026,
+        # gh 2.106.0). Wrapped, the ditto zip reaches the Mac as a file.
         if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
+          name: SystemHeadroomDirect-adhoc
           path: build/direct/SystemHeadroomDirect-adhoc.zip
-          archive: false
           retention-days: 7
           if-no-files-found: error

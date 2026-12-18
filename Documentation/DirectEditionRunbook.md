@@ -272,8 +272,10 @@ checksum-pinned Sparkle, and a universal ad-hoc Direct build. CI needs no releas
 credentials. Signing, notarization, and publication run on the release Mac;
 a passing CI run does not create a customer release.
 
-The Direct job uploads that ad-hoc build as the `SystemHeadroomDirect-adhoc.zip`
-artifact and keeps it for 7 days. Use it to test a commit on a Mac. It is not
+The Direct job uploads that ad-hoc build as the `SystemHeadroomDirect-adhoc`
+artifact and keeps it for 7 days. Use it to test a commit on a Mac. The
+artifact holds `SystemHeadroomDirect-adhoc.zip`; unzip that file on the Mac,
+because it carries the symlinks Sparkle.framework needs. The app is not
 notarized, so Gatekeeper blocks a browser download until you clear the
 quarantine flag. The workflow also runs on demand for any branch:
 `gh workflow run "Xcode - Build and Test" --ref <branch>`.
