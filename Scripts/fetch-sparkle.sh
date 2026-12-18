@@ -5,8 +5,8 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-version="2.9.6"
-sha256_expected="52bf9e88cdd972fc0c81501377a880e90d47031bd8ca5462488f843e2609e192"
+version="2.11.0"
+sha256_expected="34940e60a4f8a0b1c3bcbb8a6ecc15a0708b55d0b667e9a3bfc732df354bb89e"
 url="https://github.com/sparkle-project/Sparkle/releases/download/${version}/Sparkle-${version}.tar.xz"
 dest="Vendor/Sparkle"
 
