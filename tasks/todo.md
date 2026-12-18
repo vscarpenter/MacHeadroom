@@ -20,52 +20,54 @@ bucket names, or CloudFront distribution IDs here.
   for the retained `ClaimsTable` orphan, deleted secret/Lambdas/API, and
   out-of-band CloudFront OAC bucket policy).
 
-## Resuming from here (December 17, 2026)
+## Resuming from here (December 18, 2026)
 
-PR #13 (`chore/update-dependencies`) holds the dependency update on top
-of `main` at `a0bb17a`. It is open, and CI passed on it.
+PR #15 (`fix/build-direct-desktop-session-check`) holds the fix on top
+of `main` at `2d6590e`. It is open. PRs #13 and #14 are merged.
 
 Done:
 
-- Sparkle moved from 2.9.6 to 2.11.0 in `Scripts/fetch-sparkle.sh`,
-  along with the fetch test's version literal.
-- `actions/checkout` moved to v7.0.1 and `actions/upload-artifact` to
-  v7.0.2. Both stay pinned by commit SHA.
-- Three local builds passed on Xcode 27.3 with CI's ad hoc signing. They
-  were the Debug app and test bundle, the App Store Release build, and
-  `Scripts/build-direct.sh --ad-hoc`. The App Store bundle holds no
-  Sparkle, and the Direct bundle embeds 2.11.0.
-- CI on the PR ran 293 Swift tests in 48 suites, the 84 script tests,
-  and the 34 appcast checks. All passed. Its Direct job fetched Sparkle
-  2.11.0 against the new checksum and built the universal app.
+- Found why `Scripts/build-direct.sh` fails without `--ad-hoc`. Rex
+  Server runs as a launch daemon, so a Rex pane has no desktop session.
+  macOS can't show the key-access prompt there, and codesign fails with
+  `errSecInternalComponent` after the build has compiled.
+- The script now reads `launchctl managername` before the build. When
+  `--ad-hoc` is absent and the answer is not `Aqua`, it exits 1 at once
+  and names the two ways out. `--help` explains the requirement.
+- Four new script tests cover the check. The script suite passes at 88
+  tests, and CI's static checks pass.
+- Checked from a Rex pane with real tools. The plain command stops in
+  under a second, where it used to fail after 20 to 27 seconds.
+  `--ad-hoc` builds and verifies 1.6.1 (19).
 
 Next:
 
-- Merge PR #13 before cutting Direct 1.6.1 (19) so the Sparkle security
-  release ships with it. The public manifest still offers 1.6.0 (18).
-- The first release on 2.11.0 is also the first run of its
-  `generate_appcast` through `Scripts/verify-direct-appcast.swift`. The
-  release flow stages and verifies the appcast before it publishes, so
-  read the verifier's result at the staging step.
+- Merge PR #15 once CI passes on it.
+- Cut Direct 1.6.1 (19). It was unpublished on December 17, and I did
+  not recheck. Run the release from Terminal.app. A scratch-file probe
+  showed Developer ID signing fails from a Rex pane too.
+- The first release on Sparkle 2.11.0 is also the first run of its
+  `generate_appcast` through `Scripts/verify-direct-appcast.swift`. Read
+  the verifier's result at the staging step.
 
-Blockers: none for the merge. Three things to know.
+Blockers: none. Four things to know.
 
-- `actions/upload-artifact` v7.0.2 downloaded at job setup, but its step
-  runs only when a build fails. Its first real run will be the next
-  failing CI job.
-- The Swift test suite did not run on this Mac. The session came in over
-  SSH, where the login keychain is locked and `xcodebuild` could not
-  launch the test host. CI covered it.
-- Xcode 27.3 reports first-launch tasks pending
-  (`xcodebuild -checkFirstLaunchStatus` exits 69). Opening Xcode once at
-  the desk should install the missing components.
+- The plain command from Terminal.app was not run. A fixture test
+  covers the `Aqua` branch, and no real development-signed build was
+  made today.
+- The Swift suite did not run. No Swift changed, and the test host
+  can't launch from a Rex pane. CI covers it.
+- Xcode 27.3 still has first-launch tasks pending. CoreDevice and
+  CoreSimulator plug-in errors open every `xcodebuild` log, and macOS
+  builds succeed anyway. `sudo xcodebuild -runFirstLaunch` should clear
+  them.
+- The Developer ID Application certificate expires February 1, 2027.
+  Releases signed after that date need a new one.
 
 Assumptions:
 
-- "All dependencies" means the three pinned ones: Sparkle and the two
-  GitHub Actions. The scripts import only the Python standard library.
-  `ClaimService/.sam-tools/` and `skills-lock.json` are git-ignored
-  local tooling and stayed as they were.
-- Sparkle's new opt-in settings (`SUAllowsPackageUpdates`,
-  `SUAllowsKeyRotationBeforeExtraction`, and signed feeds) are a
-  separate decision and are not part of this branch.
+- A shell outside `Aqua` can never sign with a keychain identity. If
+  the signing keys are ever pre-authorized for codesign, revisit the
+  check, because it would block a setup that works.
+- The check trusts `launchctl managername`. Measured values are
+  `System` in a Rex pane and `Background` over SSH.

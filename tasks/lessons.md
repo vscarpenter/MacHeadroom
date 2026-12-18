@@ -1,3 +1,25 @@
+# Lessons from the build-direct signing failure (December 18, 2026)
+
+- Signing with a keychain identity needs the desktop session.
+  `launchctl managername` prints `Aqua` there. It prints `System` in
+  every Rex pane, because Rex Server runs as a launch daemon, and
+  `Background` over SSH.
+- Outside `Aqua`, macOS can't show the key-access prompt. securityd
+  denies the key, and codesign reports `errSecInternalComponent` after
+  the whole build has run. Developer ID fails the same way as Apple
+  Development.
+- Run a control before trusting the first plausible cause. The line
+  "unable to build chain to self-signed root" pointed at a missing
+  intermediate certificate. Signing a scratch file with Developer ID,
+  whose chain was fine, failed too, and that ruled it out.
+- The unified log names what codesign's error hides. `log show` for
+  `codesign` and `securityd` showed the prompt attempt and then
+  `CSSMERR_CSP_NO_USER_INTERACTION`.
+- A shared fixture can let a test pass an assertion by accident. Two
+  sessions in one `subTest` loop shared a build folder, and the second
+  got its exit code from a shim crash. Each case now builds its own
+  fixture.
+
 # Lessons from the GPU and Drives tabs (November 13, 2026)
 
 - Under the App Sandbox, reading an IORegistry property works and

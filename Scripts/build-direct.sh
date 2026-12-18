@@ -10,7 +10,10 @@ case "${1:-}" in
 Usage: Scripts/build-direct.sh [--ad-hoc]
 
 Build and verify the Direct edition for Apple silicon and Intel Macs.
-The default uses the project's development signing configuration.
+The default uses the project's development signing configuration. It needs
+a shell in the desktop session, where macOS can show the keychain prompt.
+Terminal.app has one. SSH sessions and terminals hosted by a launch daemon
+don't, so use --ad-hoc there.
 --ad-hoc requires no signing certificate and disables the hardened runtime
 for CI/local tests, allowing Sparkle's vendor-signed framework to load.
 Customer downloads must use Scripts/release-direct.sh instead.
@@ -37,6 +40,18 @@ fi
   echo "FAIL: Sparkle is missing; run Scripts/fetch-sparkle.sh first" >&2
   exit 1
 }
+# Signing with a keychain identity needs the desktop (Aqua) session, where
+# macOS can show the key-access prompt. Over SSH, or in a terminal hosted by
+# a launch daemon, codesign fails with errSecInternalComponent only after
+# the whole build has run.
+if (( ${#signing_settings[@]} == 0 )); then
+  session="$(launchctl managername)"
+  if [[ "$session" != "Aqua" ]]; then
+    echo "FAIL: this shell has no desktop session (launchctl managername: $session), so codesign cannot use a signing identity from the keychain" >&2
+    echo "      Rerun with --ad-hoc, or run this script from Terminal.app (see --help)" >&2
+    exit 1
+  fi
+fi
 
 xcodebuild -project SystemHeadroom.xcodeproj -scheme SystemHeadroom \
   -configuration Release \
