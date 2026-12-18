@@ -120,7 +120,7 @@ class FetchSparkleTests(unittest.TestCase):
             shutil.copy2(SCRIPTS / "fetch-sparkle.sh", root / "Scripts/fetch-sparkle.sh")
             vendor = root / "Vendor/Sparkle"
             vendor.mkdir(parents=True)
-            (vendor / ".version").write_text("2.9.6\n")
+            (vendor / ".version").write_text("2.11.0\n")
             bin_dir = root / "bin"
             bin_dir.mkdir()
             log = root / "curl.log"
