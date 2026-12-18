@@ -10,26 +10,36 @@ sha256_expected="52bf9e88cdd972fc0c81501377a880e90d47031bd8ca5462488f843e2609e19
 url="https://github.com/sparkle-project/Sparkle/releases/download/${version}/Sparkle-${version}.tar.xz"
 dest="Vendor/Sparkle"
 
-if [[ -f "$dest/.version" && "$(cat "$dest/.version")" == "$version" ]]; then
+if [[ -f "$dest/.version" && "$(cat "$dest/.version")" == "$version" \
+  && -d "$dest/Sparkle.framework" && -x "$dest/bin/generate_appcast" && -x "$dest/bin/sign_update" ]]; then
   echo "OK: Sparkle $version already vendored at $dest"
   exit 0
 fi
 
+mkdir -p "$(dirname "$dest")"
 tmp="$(mktemp -d)"
-trap 'rm -rf "$tmp"' EXIT
+staged="$(mktemp -d "${dest}.tmp.XXXXXX")"
+trap 'rm -rf "$tmp" "$staged"' EXIT
 
-curl -fsSL -o "$tmp/sparkle.tar.xz" "$url"
-sha256_actual="$(/usr/bin/shasum -a 256 "$tmp/sparkle.tar.xz" | awk '{print $1}')"
+curl -fsSL --proto '=https' --proto-redir '=https' \
+  --connect-timeout 15 --max-time 300 --retry 3 --retry-delay 2 --retry-connrefused \
+  -o "$tmp/sparkle.tar.xz" "$url"
+shasum_bin="${SHASUM_BIN:-/usr/bin/shasum}"
+sha256_actual="$("$shasum_bin" -a 256 "$tmp/sparkle.tar.xz" | awk '{print $1}')"
 if [[ "$sha256_actual" != "$sha256_expected" ]]; then
   echo "FAIL: Sparkle checksum mismatch (expected $sha256_expected, got $sha256_actual)" >&2
   exit 1
 fi
 
 tar -xJf "$tmp/sparkle.tar.xz" -C "$tmp"
+ditto "$tmp/Sparkle.framework" "$staged/Sparkle.framework"
+ditto "$tmp/bin" "$staged/bin"
+[[ -d "$staged/Sparkle.framework" && -x "$staged/bin/generate_appcast" && -x "$staged/bin/sign_update" ]] || {
+  echo "FAIL: extracted Sparkle archive is incomplete" >&2
+  exit 1
+}
+echo "$version" > "$staged/.version"
 rm -rf "$dest"
-mkdir -p "$dest"
-ditto "$tmp/Sparkle.framework" "$dest/Sparkle.framework"
-ditto "$tmp/bin" "$dest/bin"
-echo "$version" > "$dest/.version"
+mv "$staged" "$dest"
 
 echo "OK: vendored Sparkle $version at $dest"

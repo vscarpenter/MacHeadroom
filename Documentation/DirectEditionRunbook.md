@@ -274,9 +274,9 @@ a passing CI run does not create a customer release.
 
 ## Legacy claim service
 
-The old purchase-transfer service is independent of free distribution. Keep
-`DIRECT_EDITION_CLAIM_URL` blank and any deployed service at
-`ClaimFlowEnabled=false`. Do not enable its Settings/Help flow, claim routes,
-or receipt verification to offer the free download. Historical notes remain in
-`DirectEditionClaimAPI.md` and `DirectEditionSettingsOptionA.md`; their
-transfer-policy gates do not gate this free website release.
+The old purchase-transfer service has been retired along with its in-app UI,
+`Site/direct/claim/`, and `ClaimService/` Lambda/API code. `ClaimService/template.yaml`
+now retains only the `ReleaseBucket` S3 resource (with `DeletionPolicy: Retain`)
+so the live download bucket remains managed without replacement; see
+`ClaimService/README.md` before updating that stack. Historical notes remain in
+`DirectEditionClaimAPI.md` and `DirectEditionSettingsOptionA.md`.

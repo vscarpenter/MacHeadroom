@@ -77,9 +77,10 @@ struct PortsSamplerLiveTests {
   @Test("Store publishes port groups after a refresh")
   @MainActor
   func storePublishesPortGroups() async throws {
-    let suiteName = "com.vinnycarpenter.SystemHeadroom.ports-tests"
+    let suiteName = "com.vinnycarpenter.SystemHeadroomTests.ports.\(UUID().uuidString)"
     let defaults = try #require(UserDefaults(suiteName: suiteName))
     defaults.removePersistentDomain(forName: suiteName)
+    defer { defaults.removePersistentDomain(forName: suiteName) }
     let store = MonitorStore(defaults: defaults, capability: .sandboxed)
     await store.refreshNow()
     let rows = try #require(store.portGroups)
@@ -114,10 +115,17 @@ struct PortsSamplerLiveTests {
     process.executableURL = URL(fileURLWithPath: "/usr/sbin/netstat")
     process.arguments = ["-anv", "-p", protoArg]
     let stdout = Pipe()
+    let stderr = Pipe()
     process.standardOutput = stdout
+    process.standardError = stderr
     try process.run()
     let data = stdout.fileHandleForReading.readDataToEndOfFile()
+    let errorData = stderr.fileHandleForReading.readDataToEndOfFile()
     process.waitUntilExit()
+    let errorText = String(decoding: errorData, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
+    #expect(
+      process.terminationStatus == 0,
+      "netstat -anv -p \(protoArg) exited \(process.terminationStatus): \(errorText)")
     let pidPattern = /:(\d+)\s+[0-9a-f]{5}\s/
     var pairs: Set<String> = []
     for line in String(decoding: data, as: UTF8.self).split(separator: "\n") {

@@ -41,4 +41,22 @@ struct ProcessGlossaryTests {
     let finder = group(name: "trustd", bundleIdentifier: "com.apple.finder")
     #expect(ProcessGlossary.entry(for: finder) == nil)
   }
+
+  @Test("Glossary catalog has zero 16-character truncation collisions")
+  func noTruncationCollisions() {
+    #expect(ProcessGlossary.catalogCount == ProcessGlossary.uniqueKeyCount)
+  }
+
+  @Test("Glossary uses Apple Account naming and supports direct name lookup for new daemons")
+  func updatedNamingAndDirectLookup() throws {
+    let identity = try #require(ProcessGlossary.entry(forName: "identityservicesd"))
+    #expect(identity.friendlyName == "Apple Account Services")
+    let akd = try #require(ProcessGlossary.entry(forName: "akd"))
+    #expect(akd.friendlyName == "Apple Account Sign-In")
+    #expect(ProcessGlossary.entry(forName: "WindowServer")?.friendlyName == "Window Server")
+    #expect(ProcessGlossary.entry(forName: "mDNSResponder")?.friendlyName == "Bonjour & DNS")
+    #expect(ProcessGlossary.entry(forName: "fileproviderd")?.friendlyName == "File Provider")
+    #expect(
+      ProcessGlossary.entry(forName: "WindowServer", bundleIdentifier: "com.example.app") == nil)
+  }
 }

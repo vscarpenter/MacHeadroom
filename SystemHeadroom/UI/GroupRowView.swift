@@ -15,122 +15,162 @@ struct GroupRowView: View {
     guard let value, maxValue > 0 else { return 0 }
     return min(max(value / maxValue, 0), 1)
   }
-  private var glossaryEntry: ProcessGlossary.Entry? { ProcessGlossary.entry(for: group) }
+  private var glossaryEntry: ProcessGlossary.Entry? { GroupRowPresentation.glossaryEntry(for: group) }
+  private var accessibilityLabel: String {
+    GroupRowPresentation.accessibilityLabel(
+      for: group, metric: metric, memoryMetric: store.processMemoryMetric)
+  }
 
   var body: some View {
     VStack(alignment: .leading, spacing: 4) {
-      HStack(spacing: 8) {
-        if group.processCount > 1 {
+      rowHeader
+        .contentShape(Rectangle())
+        .help(
+          GroupRowPresentation.helpText(
+            for: group, metric: metric, memoryMetric: store.processMemoryMetric))
+        .quitContextMenu(for: group, store: store)
+        .quitHover(enabled: store.canTerminate, isHovered: $isRowHovered)
+
+      if isExpanded, group.processCount > 1 {
+        ForEach(group.sortedChildren(by: metric), id: \.snapshot.pid) { child in
+          ChildRowView(
+            measurement: child,
+            metric: metric,
+            memoryMetric: store.processMemoryMetric)
+        }
+      }
+    }
+    .onChange(of: group.processCount) { _, count in
+      if count <= 1 {
+        isExpanded = false
+      }
+    }
+  }
+
+  @ViewBuilder
+  private var rowHeader: some View {
+    if group.processCount > 1 {
+      VStack(alignment: .leading, spacing: 4) {
+        HStack(spacing: 8) {
           Button {
             withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.2)) {
               isExpanded.toggle()
             }
           } label: {
-            Image(systemName: "chevron.right")
-              .rotationEffect(.degrees(isExpanded ? 90 : 0))
-              .font(.caption.weight(.semibold))
-              .foregroundStyle(.secondary)
+            rowInfo(expandable: true)
           }
           .buttonStyle(.plain)
-          .accessibilityLabel(isExpanded ? "Collapse" : "Expand")
-        } else {
-          Color.clear.frame(width: 10)
+          .accessibilityLabel(accessibilityLabel)
+          .accessibilityValue(isExpanded ? "Expanded" : "Collapsed")
+          .accessibilityHint(isExpanded ? "Collapse process details" : "Expand process details")
+
+          valueControl
         }
 
-        Image(nsImage: AppIconProvider.icon(for: group))
-          .resizable()
-          .frame(width: 18, height: 18)
+        bar
+      }
+      .accessibilityElement(children: .contain)
+    } else if store.canTerminate {
+      VStack(alignment: .leading, spacing: 4) {
+        HStack(spacing: 8) {
+          rowInfo(expandable: false)
+            .accessibilityElement(children: .combine)
+            .accessibilityLabel(accessibilityLabel)
 
-        if let entry = glossaryEntry {
-          VStack(alignment: .leading, spacing: 1) {
-            Text(entry.friendlyName)
-              .lineLimit(1)
-            Text(group.name)
-              .font(.caption2)
-              .foregroundStyle(.secondary)
-              .lineLimit(1)
-          }
-        } else {
+          valueControl
+        }
+
+        bar
+      }
+      .accessibilityElement(children: .contain)
+    } else {
+      VStack(alignment: .leading, spacing: 4) {
+        HStack(spacing: 8) {
+          rowInfo(expandable: false)
+          valueControl
+        }
+
+        bar
+      }
+      .accessibilityElement(children: .combine)
+      .accessibilityLabel(accessibilityLabel)
+    }
+  }
+
+  private func rowInfo(expandable: Bool) -> some View {
+    HStack(spacing: 8) {
+      if expandable {
+        Image(systemName: "chevron.right")
+          .rotationEffect(.degrees(isExpanded ? 90 : 0))
+          .font(.caption.weight(.semibold))
+          .foregroundStyle(.secondary)
+          .accessibilityHidden(true)
+      } else {
+        Color.clear.frame(width: 10)
+      }
+
+      Image(nsImage: AppIconProvider.icon(for: group))
+        .resizable()
+        .frame(width: 18, height: 18)
+        .accessibilityHidden(true)
+
+      if let entry = glossaryEntry {
+        VStack(alignment: .leading, spacing: 1) {
+          Text(entry.friendlyName)
+            .lineLimit(1)
           Text(group.name)
+            .font(.caption2)
+            .foregroundStyle(.secondary)
             .lineLimit(1)
         }
-
-        if group.processCount > 1 {
-          Text("×\(group.processCount)")
-            .font(.caption)
-            .foregroundStyle(.secondary)
-            .padding(.horizontal, 5)
-            .padding(.vertical, 1)
-            .background(.quaternary, in: Capsule())
-        }
-
-        Spacer()
-
-        QuitAffordanceView(
-          group: group, store: store,
-          accent: .accentColor, secondary: .secondary,
-          isRowHovered: isRowHovered
-        ) {
-          Text(
-            ValueFormatting.value(
-              metric, for: group, memoryMetric: store.processMemoryMetric))
-            .font(.system(.body, design: .monospaced))
-            .foregroundStyle(.secondary)
-        }
+      } else {
+        Text(group.name)
+          .lineLimit(1)
       }
 
-      Capsule()
-        .fill(.tertiary)
-        .frame(height: 3)
-        .overlay(alignment: .leading) {
-          GeometryReader { proxy in
-            Capsule()
-              .fill(Color.accentColor)
-              .frame(width: proxy.size.width * ratio)
-          }
-        }
-        .padding(.leading, group.processCount > 1 ? 18 : 0)
+      if group.processCount > 1 {
+        Text("×\(group.processCount)")
+          .font(.caption)
+          .foregroundStyle(.secondary)
+          .padding(.horizontal, 5)
+          .padding(.vertical, 1)
+          .background(.quaternary, in: Capsule())
+      }
+
+      Spacer(minLength: 8)
     }
-    .accessibilityElement(children: .combine)
-    .accessibilityLabel(accessibilityLabel)
-    .help(helpText)
-    .quitContextMenu(for: group, store: store)
-    .animation(reduceMotion ? nil : .easeInOut(duration: 0.25), value: value)
-    .onHover { hovering in
-      guard store.canTerminate else { return }
-      withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.12)) {
-        isRowHovered = hovering
-      }
-    }
+    .contentShape(Rectangle())
+  }
 
-    if isExpanded {
-      ForEach(group.children, id: \.snapshot.pid) { child in
-        ChildRowView(
-          measurement: child,
-          metric: metric,
-          memoryMetric: store.processMemoryMetric)
-      }
+  private var valueControl: some View {
+    QuitAffordanceView(
+      group: group, store: store,
+      accent: .accentColor, secondary: .secondary,
+      isRowHovered: isRowHovered,
+      hideValueFromAccessibility: true
+    ) {
+      Text(
+        ValueFormatting.value(
+          metric, for: group, memoryMetric: store.processMemoryMetric))
+        .font(.system(.body, design: .monospaced))
+        .foregroundStyle(.secondary)
     }
   }
 
-  private var helpText: String {
-    [
-      glossaryEntry?.blurb,
-      metric == .memory ? store.processMemoryMetric.helpText : nil,
-    ]
-    .compactMap { $0 }
-    .joined(separator: "\n\n")
-  }
-
-  private var accessibilityLabel: String {
-    let processWord = group.processCount == 1 ? "process" : "processes"
-    let metricLabel =
-      metric == .cpu ? "percent CPU" : store.processMemoryMetric.accessibilityName
-    let name = glossaryEntry.map { "\($0.friendlyName), \(group.name)" } ?? group.name
-    let value = ValueFormatting.value(
-      metric, for: group, memoryMetric: store.processMemoryMetric)
-    return "\(name), \(group.processCount) \(processWord), "
-      + "\(value) \(metricLabel)"
+  private var bar: some View {
+    Capsule()
+      .fill(.tertiary)
+      .frame(height: 3)
+      .overlay(alignment: .leading) {
+        GeometryReader { proxy in
+          Capsule()
+            .fill(Color.accentColor)
+            .frame(width: proxy.size.width * ratio)
+            .animation(reduceMotion ? nil : .easeInOut(duration: 0.25), value: ratio)
+        }
+      }
+      .padding(.leading, group.processCount > 1 ? 18 : 0)
+      .accessibilityHidden(true)
   }
 }
 
@@ -150,7 +190,7 @@ private struct ChildRowView: View {
   var body: some View {
     HStack(spacing: 8) {
       Color.clear.frame(width: 28)
-      Text(measurement.snapshot.name)
+      Text(GroupRowPresentation.childDisplayName(for: measurement))
         .font(.caption)
         .foregroundStyle(.secondary)
         .lineLimit(1)
@@ -159,27 +199,10 @@ private struct ChildRowView: View {
         .font(.system(.caption, design: .monospaced))
         .foregroundStyle(.secondary)
     }
+    .help(GroupRowPresentation.childHelpText(for: measurement))
     .accessibilityElement(children: .combine)
-    .accessibilityLabel("\(measurement.snapshot.name), \(valueText)")
-  }
-}
-
-enum AppIconProvider {
-  static func icon(for group: AppGroup) -> NSImage {
-    if let bundleIdentifier = group.bundleIdentifier,
-      let app = NSRunningApplication.runningApplications(withBundleIdentifier: bundleIdentifier)
-        .first,
-      let icon = app.icon
-    {
-      return icon
-    }
-    if let app = NSRunningApplication(processIdentifier: group.representativePID),
-      let icon = app.icon
-    {
-      return icon
-    }
-    return NSImage(
-      systemSymbolName: "gearshape.fill", accessibilityDescription: group.name)
-      ?? NSImage()
+    .accessibilityLabel(
+      GroupRowPresentation.childAccessibilityLabel(
+        for: measurement, metric: metric, memoryMetric: memoryMetric))
   }
 }

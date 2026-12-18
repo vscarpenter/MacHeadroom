@@ -15,6 +15,11 @@ struct GPUReading: Sendable, Equatable {
   /// Memory that in-flight GPU work references. It rises while work runs
   /// and falls back after (Evidence/gpu-drives-spike/out-gpumem.txt).
   var inUseMemoryBytes: UInt64?
+  /// Total dedicated VRAM (`vramUsedBytes + vramFreeBytes`) when reported by
+  /// discrete Intel/AMD GPUs that do not publish unified system memory stats.
+  var totalVRAMBytes: UInt64? = nil
+  /// True when `allocatedMemoryBytes` was sourced from `vramUsedBytes`.
+  var isDedicatedVRAM: Bool = false
   /// Accumulated GPU nanoseconds per owning pid, summed across its clients.
   var gpuTimeNanosecondsByPID: [Int32: UInt64]
   /// Names from the registry, for pids outside the same-user process table.
@@ -51,7 +56,8 @@ enum GPUStatsParser {
 
     for accelerator in accelerators {
       if let statistics = accelerator.properties["PerformanceStatistics"] as? [String: Any],
-        let utilization = double(statistics["Device Utilization %"]),
+        let utilization = double(statistics["Device Utilization %"])
+          ?? double(statistics["GPU Activity(%)"]),
         utilization > busiest?.utilization ?? -.infinity
       {
         busiest = (statistics, utilization, accelerator.properties)
@@ -76,14 +82,23 @@ enum GPUStatsParser {
     let accelerator = busiest.properties
     let deviceUtilization = busiest.utilization
 
+    let allocatedSystem = unsigned(statistics["Alloc system memory"])
+    let inUseSystem = unsigned(statistics["In use system memory"])
+    let vramUsed = allocatedSystem == nil ? unsigned(statistics["vramUsedBytes"]) : nil
+    let vramFree = vramUsed != nil ? unsigned(statistics["vramFreeBytes"]) : nil
+    let usesDiscreteVRAM = vramUsed != nil
+    let totalVRAM = vramUsed.flatMap { used in vramFree.map { saturatingSum(used, $0) } }
+
     return GPUReading(
       model: text(accelerator["model"]),
       coreCount: nonNegativeInt(accelerator["gpu-core-count"]),
       deviceUtilizationPercent: deviceUtilization,
       rendererUtilizationPercent: double(statistics["Renderer Utilization %"]),
       tilerUtilizationPercent: double(statistics["Tiler Utilization %"]),
-      allocatedMemoryBytes: unsigned(statistics["Alloc system memory"]),
-      inUseMemoryBytes: unsigned(statistics["In use system memory"]),
+      allocatedMemoryBytes: allocatedSystem ?? vramUsed,
+      inUseMemoryBytes: usesDiscreteVRAM ? nil : inUseSystem,
+      totalVRAMBytes: totalVRAM,
+      isDedicatedVRAM: usesDiscreteVRAM,
       gpuTimeNanosecondsByPID: timeByPID,
       clientNamesByPID: namesByPID,
       reportsClientUsage: reportsClientUsage

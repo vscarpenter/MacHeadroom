@@ -63,8 +63,10 @@ struct HostsFileTests {
   }
 }
 
-/// Live read inside the sandboxed TEST_HOST: proves the App Sandbox lets
-/// the app read /etc/hosts. The names themselves vary per Mac.
+/// Live read inside the sandboxed TEST_HOST. Note that `xcodebuild test` grants
+/// a temporary read-only `/` exception (see `CLAUDE.md`), so this verifies the
+/// helper against the live file format rather than proving shipping-sandbox
+/// access to `/etc/hosts` (prove that with a standalone sandbox-only probe).
 @Suite("Hosts file live")
 struct HostsFileLiveTests {
   @Test("Sandboxed read of /etc/hosts returns a list")
@@ -77,11 +79,12 @@ struct HostsFileLiveTests {
 @Suite("Store hostname aliases")
 @MainActor
 struct StoreHostnamesTests {
-  @Test("Opening the popover loads the loopback names through the injected reader")
-  func popoverLoadsNames() {
+  @Test("Opening the popover loads the loopback names asynchronously through the injected reader")
+  func popoverLoadsNames() async throws {
     let suiteName = "com.vinnycarpenter.SystemHeadroomTests.hosts.\(UUID().uuidString)"
     let defaults = UserDefaults(suiteName: suiteName)!
     defaults.removePersistentDomain(forName: suiteName)
+    defer { defaults.removePersistentDomain(forName: suiteName) }
     let store = MonitorStore(
       defaults: defaults, capability: .sandboxed,
       terminator: ProcessTerminator(
@@ -94,6 +97,10 @@ struct StoreHostnamesTests {
     #expect(store.localHostnames.isEmpty)
     store.popoverDidAppear()
     defer { store.popoverDidDisappear() }
+    let deadline = ContinuousClock.now.advanced(by: .seconds(5))
+    while store.localHostnames.isEmpty, ContinuousClock.now < deadline {
+      try await Task.sleep(for: .milliseconds(10))
+    }
     #expect(store.localHostnames == ["gsd.home.vinny.dev"])
   }
 }

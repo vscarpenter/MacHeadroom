@@ -1,16 +1,17 @@
 #!/bin/zsh
 # Stage a free Direct download and Sparkle appcast. Upload only with --publish.
 set -euo pipefail
-cd "$(dirname "$0")/.."
+repo_root="$(cd "$(dirname "$0")/.." && pwd)"
 
 usage() {
   cat <<'EOF'
-Usage: Scripts/publish-direct.sh [--stage-only | --publish] [--output-dir PATH] path/to/release.dmg
+Usage: Scripts/publish-direct.sh [--stage-only | --publish] [--output-dir PATH] [--allow-dirty] path/to/release.dmg
 
 Default: validate the notarized DMG and stage the free download, manifest,
 and appcast with a signed download locally. This uses the Sparkle key in Keychain.
 --publish also uploads to S3, invalidates CloudFront, and checks public delivery.
 --output-dir chooses a new staging directory; it must not already exist.
+--allow-dirty permits publishing when the git working tree has uncommitted changes.
 By default, staging uses a fresh directory under build/direct-publish/.
 A successful publication writes publish.json only after public verification.
 
@@ -23,6 +24,7 @@ EOF
 fail() { echo "FAIL: $*" >&2; exit 1; }
 
 publish=no
+allow_dirty=no
 output_dir=""
 mode=""
 while [[ $# -gt 0 ]]; do
@@ -33,6 +35,7 @@ while [[ $# -gt 0 ]]; do
       mode="$1"
       [[ "$1" != --publish ]] || publish=yes
       shift ;;
+    --allow-dirty) allow_dirty=yes; shift ;;
     --output-dir)
       [[ $# -ge 2 && -n "$2" && "$2" != --* ]] || fail "--output-dir requires a path"
       [[ -z "$output_dir" ]] || fail "--output-dir may only be specified once"
@@ -45,9 +48,16 @@ while [[ $# -gt 0 ]]; do
 done
 [[ $# == 1 ]] || { usage >&2; exit 1; }
 dmg="${1:A}"
+cd "$repo_root"
 [[ -f "$dmg" ]] || fail "no DMG at $dmg"
 [[ -z "$output_dir" || ( ! -e "$output_dir" && ! -L "$output_dir" ) ]] ||
   fail "output directory already exists: $output_dir"
+if git rev-parse --is-inside-work-tree >/dev/null 2>&1 && [[ -n "$(git status --porcelain)" ]]; then
+  if [[ "$publish" == yes && "$allow_dirty" != yes ]]; then
+    fail "working tree has uncommitted changes; commit them or pass --allow-dirty"
+  fi
+  echo "WARN: working tree has uncommitted changes" >&2
+fi
 [[ -x Vendor/Sparkle/bin/generate_appcast ]] || fail "run Scripts/fetch-sparkle.sh first"
 if [[ "$publish" == yes ]]; then
   : "${DIRECT_RELEASE_BUCKET:?Set this to the S3 release bucket name.}"
@@ -57,8 +67,13 @@ fi
 
 scratch="$(mktemp -d)"
 mounted=no
+detach_mount() {
+  if ! hdiutil detach "$scratch/mount" >/dev/null 2>&1; then
+    hdiutil detach -force "$scratch/mount" >/dev/null 2>&1 || true
+  fi
+}
 cleanup() {
-  if [[ "$mounted" == yes ]]; then hdiutil detach "$scratch/mount" >/dev/null || true; fi
+  if [[ "$mounted" == yes ]]; then detach_mount; fi
   rm -rf "$scratch"
 }
 trap cleanup EXIT
@@ -78,8 +93,16 @@ codesign --verify --deep --strict "$app"
 xcrun stapler validate "$app"
 spctl --assess --type execute --verbose=2 "$app"
 signing="$(codesign -dv --verbose=4 "$app" 2>&1)"
-[[ "$signing" == *"Authority=Developer ID Application:"* ]] || fail "app requires Developer ID signing"
-[[ "$signing" == *"runtime"* ]] || fail "app requires Hardened Runtime"
+grep -Eq '^Authority=Developer ID Application: ' <<<"$signing" || fail "app requires Developer ID signing"
+if [[ -n "${DIRECT_DEVELOPER_TEAM_ID:-}" ]]; then
+  grep -Fqx "TeamIdentifier=$DIRECT_DEVELOPER_TEAM_ID" <<<"$signing" || fail "app is signed by an unexpected team"
+else
+  grep -Eq '^TeamIdentifier=[^ ]+$' <<<"$signing" && ! grep -Fqx 'TeamIdentifier=not set' <<<"$signing" ||
+    fail "app requires a valid TeamIdentifier"
+fi
+grep -Eq '^CodeDirectory .*flags=0x[0-9a-fA-F]+\(([^)]*,)?runtime(,[^)]*)?\)' <<<"$signing" ||
+  fail "app requires Hardened Runtime"
+grep -Eq '^Timestamp=' <<<"$signing" || fail "app signature requires a secure timestamp"
 entitlements="$(codesign -d --entitlements - --xml "$app" 2>/dev/null)"
 [[ "$entitlements" != *"app-sandbox"* && "$entitlements" != *"get-task-allow"* ]] ||
   fail "app carries sandbox or debug entitlements"
@@ -89,7 +112,9 @@ for arch in arm64 x86_64; do
   lipo "$app/Contents/MacOS/$binary" -verify_arch "$arch"
 done
 [[ -d "$app/Contents/Frameworks/Sparkle.framework" ]] || fail "Sparkle is missing"
-hdiutil detach "$scratch/mount" >/dev/null
+if ! hdiutil detach "$scratch/mount" >/dev/null 2>&1; then
+  hdiutil detach -force "$scratch/mount" >/dev/null
+fi
 mounted=no
 
 version="$(plutil -extract CFBundleShortVersionString raw "$scratch/Info.plist")"
@@ -128,17 +153,31 @@ if [[ "$publish" != yes ]]; then
   exit 0
 fi
 
+s3_key_exists() {
+  local bucket="$1" key="$2" err="$scratch/s3-head.err"
+  if aws s3api head-object --bucket "$bucket" --key "$key" >/dev/null 2>"$err"; then
+    return 0
+  fi
+  if grep -Eq '\(404\)|Not Found|NoSuchKey' "$err"; then
+    return 1
+  fi
+  cat "$err" >&2
+  fail "could not check s3://$bucket/$key (refusing to assume it is absent)"
+}
+
+curl_https() {
+  curl --fail --silent --show-error --proto '=https' --proto-redir '=https' \
+    --connect-timeout 15 --max-time 300 --retry 3 --retry-delay 2 --retry-connrefused "$@"
+}
+
 # Never treat an unreadable manifest as permission to roll users backwards.
-existing="$(aws s3api list-objects-v2 --bucket "$DIRECT_RELEASE_BUCKET" \
-  --prefix updates/latest.json --query 'Contents[].Key' --output text)"
-if [[ "$existing" == *"updates/latest.json"* ]]; then
+# Use exact-key head-object so sibling keys (e.g. .bak, .sha256) never collide.
+if s3_key_exists "$DIRECT_RELEASE_BUCKET" "updates/latest.json"; then
   aws s3 cp "s3://$DIRECT_RELEASE_BUCKET/updates/latest.json" "$scratch/previous.json" --only-show-errors
   python3 Scripts/direct-release-metadata.py compare \
     "$scratch/previous.json" "$staging/updates/latest.json"
 fi
-existing_artifact="$(aws s3api list-objects-v2 --bucket "$DIRECT_RELEASE_BUCKET" \
-  --prefix "updates/$artifact" --query 'Contents[].Key' --output text)"
-if [[ "$existing_artifact" == *"updates/$artifact"* ]]; then
+if s3_key_exists "$DIRECT_RELEASE_BUCKET" "updates/$artifact"; then
   # Retries may reuse identical bytes, but a public versioned URL is immutable.
   aws s3 cp "s3://$DIRECT_RELEASE_BUCKET/updates/$artifact" "$scratch/existing.dmg" --only-show-errors
   cmp -s "$scratch/existing.dmg" "$staging/updates/$artifact" ||
@@ -148,16 +187,63 @@ fi
 aws s3 cp "$staging/updates/$artifact" "s3://$DIRECT_RELEASE_BUCKET/updates/$artifact" \
   --content-type application/x-apple-diskimage --cache-control 'public,max-age=31536000,immutable' --only-show-errors
 # Prove public routing before advertising the release to installed apps.
-curl --fail --silent --show-error --proto '=https' \
-  "https://www.macheadroom.com/direct/updates/$artifact" -o "$scratch/public.dmg"
+curl_https "https://www.macheadroom.com/direct/updates/$artifact" -o "$scratch/public.dmg"
 cmp -s "$scratch/public.dmg" "$staging/updates/$artifact" || fail "public DMG differs from the staged release"
 
-aws s3 cp "$staging/updates/$alias_name" "s3://$DIRECT_RELEASE_BUCKET/updates/$alias_name" \
-  --content-type application/x-apple-diskimage --cache-control 'no-cache,max-age=0,must-revalidate' --only-show-errors
-aws s3 cp "$staging/updates/latest.json" "s3://$DIRECT_RELEASE_BUCKET/updates/latest.json" \
-  --content-type application/json --cache-control 'no-cache,max-age=0,must-revalidate' --only-show-errors
-aws s3 cp "$staging/appcast.xml" "s3://$DIRECT_SITE_BUCKET/direct/appcast.xml" \
-  --content-type application/xml --cache-control 'no-cache,max-age=0,must-revalidate' --only-show-errors
+# Snapshot the three mutable pointers so a partial upload failure can roll back.
+[[ "$staging" != *'|'* && "$staging" != *$'\n'* ]] || fail "staging path cannot contain '|' or newlines"
+backup_dir="$scratch/backup"
+mkdir "$backup_dir"
+typeset -a mutable_targets=(
+  "alias|$DIRECT_RELEASE_BUCKET|updates/$alias_name|$staging/updates/$alias_name|application/x-apple-diskimage|/direct/updates/$alias_name"
+  "latest|$DIRECT_RELEASE_BUCKET|updates/latest.json|$staging/updates/latest.json|application/json|/direct/updates/latest.json"
+  "appcast|$DIRECT_SITE_BUCKET|direct/appcast.xml|$staging/appcast.xml|application/xml|/direct/appcast.xml"
+)
+typeset -A had_backup
+for spec in "${mutable_targets[@]}"; do
+  IFS='|' read -r tag bucket key _src _ctype _cfpath <<<"$spec"
+  if s3_key_exists "$bucket" "$key"; then
+    aws s3 cp "s3://$bucket/$key" "$backup_dir/$tag" --only-show-errors
+    had_backup[$tag]=yes
+  else
+    had_backup[$tag]=no
+  fi
+done
+
+typeset -a uploaded_tags=()
+typeset -a rollback_paths=()
+rollback_mutable() {
+  echo "WARN: mutable release upload failed; rolling back already-updated objects" >&2
+  local spec tag bucket key _src ctype cfpath
+  for spec in "${mutable_targets[@]}"; do
+    IFS='|' read -r tag bucket key _src ctype cfpath <<<"$spec"
+    if (( ${uploaded_tags[(Ie)$tag]} )); then
+      if [[ "${had_backup[$tag]}" == yes ]]; then
+        aws s3 cp "$backup_dir/$tag" "s3://$bucket/$key" \
+          --content-type "$ctype" --cache-control 'no-cache,max-age=0,must-revalidate' --only-show-errors || true
+      else
+        aws s3 rm "s3://$bucket/$key" --only-show-errors || true
+      fi
+      rollback_paths+=("$cfpath")
+    fi
+  done
+  if (( ${#rollback_paths[@]} > 0 )); then
+    aws cloudfront create-invalidation \
+      --distribution-id "$DIRECT_CLOUDFRONT_DISTRIBUTION_ID" \
+      --paths "${rollback_paths[@]}" >/dev/null || true
+  fi
+}
+
+for spec in "${mutable_targets[@]}"; do
+  IFS='|' read -r tag bucket key src ctype _cfpath <<<"$spec"
+  if ! aws s3 cp "$src" "s3://$bucket/$key" \
+    --content-type "$ctype" --cache-control 'no-cache,max-age=0,must-revalidate' --only-show-errors; then
+    rollback_mutable
+    fail "upload failed for s3://$bucket/$key"
+  fi
+  uploaded_tags+=("$tag")
+done
+
 invalidation="$(aws cloudfront create-invalidation \
   --distribution-id "$DIRECT_CLOUDFRONT_DISTRIBUTION_ID" \
   --paths /direct/appcast.xml "/direct/updates/$alias_name" /direct/updates/latest.json \
@@ -165,8 +251,7 @@ invalidation="$(aws cloudfront create-invalidation \
 aws cloudfront wait invalidation-completed \
   --distribution-id "$DIRECT_CLOUDFRONT_DISTRIBUTION_ID" --id "$invalidation"
 for remote in appcast.xml updates/latest.json "updates/$alias_name"; do
-  curl --fail --silent --show-error --proto '=https' \
-    "https://www.macheadroom.com/direct/$remote" -o "$scratch/public-file"
+  curl_https "https://www.macheadroom.com/direct/$remote" -o "$scratch/public-file"
   cmp -s "$scratch/public-file" "$staging/$remote" || fail "public $remote differs from the staged release"
 done
 python3 - "$staging/updates/latest.json" "$staging/publish.json" "$invalidation" <<'PY'

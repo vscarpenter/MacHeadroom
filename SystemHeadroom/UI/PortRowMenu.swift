@@ -48,6 +48,13 @@ private struct PortRowMenuItems: View {
     group.ports.filter { PortRowActions.url(for: $0) != nil }
   }
 
+  /// Avoid duplicate "Copy localhost:<port>" items when a service listens on
+  /// both TCP and UDP for the same port number.
+  private var uniqueCopyPorts: [ListeningPort] {
+    var seen: Set<UInt16> = []
+    return group.ports.filter { seen.insert($0.number).inserted }
+  }
+
   var body: some View {
     if store.canTerminate, let appGroup = group.appGroup {
       QuitMenuItems(group: appGroup, store: store)
@@ -67,12 +74,26 @@ private struct PortRowMenuItems: View {
     if let webPort = PortRowActions.preferredWebPort(in: group.ports) {
       let urls = aliasURLs(for: webPort)
       if !urls.isEmpty {
+        let visible = Array(urls.prefix(PortRowActions.maxAliasItems))
+        let overflow = urls.count - visible.count
         if flattened {
-          aliasOpenButtons(for: urls)
-          aliasCopyButtons(for: urls)
+          aliasOpenButtons(for: visible)
+          aliasCopyButtons(for: visible)
         } else {
-          Menu("Open as") { aliasOpenButtons(for: urls) }
-          Menu("Copy as") { aliasCopyButtons(for: urls) }
+          Menu("Open as") {
+            aliasOpenButtons(for: visible)
+            if overflow > 0 {
+              Text("+\(overflow) more in /etc/hosts")
+                .disabled(true)
+            }
+          }
+          Menu("Copy as") {
+            aliasCopyButtons(for: visible)
+            if overflow > 0 {
+              Text("+\(overflow) more in /etc/hosts")
+                .disabled(true)
+            }
+          }
         }
       }
     }
@@ -89,7 +110,7 @@ private struct PortRowMenuItems: View {
   }
 
   private var copyButtons: some View {
-    ForEach(group.ports, id: \.self) { port in
+    ForEach(uniqueCopyPorts, id: \.self) { port in
       Button("Copy \(PortRowActions.address(for: port))") {
         handler.copy(PortRowActions.address(for: port))
       }
@@ -114,14 +135,15 @@ private struct PortRowMenuItems: View {
 }
 
 /// The visible way into a port row's menu: a borderless ellipsis after
-/// the badges. A plain click opens the same items Control-click does, so
-/// the actions are discoverable without knowing the gesture. Hidden from
-/// VoiceOver because the row already exposes the items as custom actions.
+/// the badges. A plain click or keyboard activation opens the same items
+/// Control-click does, so Full Keyboard Access and VoiceOver users can
+/// reach every action directly.
 struct PortRowMenuButton: View {
   let group: PortGroup
   let store: MonitorStore
   var handler: PortActionHandler = .live
   var tint: Color = .secondary
+  var accessibilityName: String? = nil
 
   var body: some View {
     Menu {
@@ -133,6 +155,6 @@ struct PortRowMenuButton: View {
     .menuStyle(.borderlessButton)
     .menuIndicator(.hidden)
     .fixedSize()
-    .accessibilityHidden(true)
+    .accessibilityLabel("Actions for \(accessibilityName ?? group.name)")
   }
 }

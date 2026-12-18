@@ -17,6 +17,7 @@ struct StatRowView: View {
         Image(systemName: row.symbol)
           .foregroundStyle(.secondary)
           .frame(width: 18, height: 18)
+          .accessibilityHidden(true)
 
         VStack(alignment: .leading, spacing: 1) {
           Text(row.title)
@@ -52,6 +53,12 @@ struct StatRowView: View {
 /// a known whole.
 private struct UsedShareBar: View {
   let fraction: Double
+  @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+  private var clamped: Double {
+    guard fraction.isFinite else { return 0 }
+    return min(max(fraction, 0), 1)
+  }
 
   var body: some View {
     Capsule()
@@ -61,9 +68,11 @@ private struct UsedShareBar: View {
         GeometryReader { proxy in
           Capsule()
             .fill(Color.accentColor)
-            .frame(width: proxy.size.width * min(max(fraction, 0), 1))
+            .frame(width: proxy.size.width * clamped)
+            .animation(reduceMotion ? nil : .easeInOut(duration: 0.2), value: clamped)
         }
       }
+      .accessibilityHidden(true)
   }
 }
 
@@ -109,7 +118,7 @@ struct GPUPaneView: View {
       PaneMessage("No GPU activity")
     case .ranked:
       ForEach(apps) { usage in
-        GPUAppRowView(usage: usage, maxValue: apps.first?.gpuPercent ?? 0, store: store)
+        GPUAppRowView(usage: usage, store: store)
       }
     }
   }
@@ -153,19 +162,21 @@ private struct PaneMessage: View {
   }
 }
 
-/// One row of the GPU ranking. App rows carry the same hover-quit
-/// affordance and context menu as CPU and Memory rows; system rows,
-/// which the same-user process table cannot see, carry neither.
+/// One row of the GPU ranking, scaled against 0–100% to match the GPU
+/// Utilization row directly above it. App rows carry the same hover/focus quit
+/// affordance and context menu as CPU and Memory rows; system rows, which the
+/// same-user process table cannot see, carry neither.
 struct GPUAppRowView: View {
   let usage: GPUAppUsage
-  let maxValue: Double
   let store: MonitorStore
   @State private var isRowHovered = false
-  @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
   private var ratio: Double {
-    guard maxValue > 0 else { return 0 }
-    return min(max(usage.gpuPercent / maxValue, 0), 1)
+    GPUAppRowPresentation.barFraction(for: usage)
+  }
+
+  private var glossaryEntry: ProcessGlossary.Entry? {
+    GPUAppRowPresentation.glossaryEntry(for: usage)
   }
 
   /// Matches StatRowView's value above it in the same pane.
@@ -177,47 +188,36 @@ struct GPUAppRowView: View {
 
   var body: some View {
     if let appGroup = usage.appGroup {
-      row {
+      row(combineInfo: store.canTerminate) {
         QuitAffordanceView(
           group: appGroup, store: store,
           accent: .accentColor, secondary: .secondary,
-          isRowHovered: isRowHovered
+          isRowHovered: isRowHovered,
+          hideValueFromAccessibility: true
         ) {
           valueText
         }
       }
       .quitContextMenu(for: appGroup, store: store)
-      .onHover { hovering in
-        guard store.canTerminate else { return }
-        withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.12)) {
-          isRowHovered = hovering
-        }
-      }
+      .quitHover(enabled: store.canTerminate, isHovered: $isRowHovered)
     } else {
-      row { valueText }
+      row(combineInfo: false) { valueText }
     }
   }
 
-  private func row<Value: View>(@ViewBuilder value: () -> Value) -> some View {
-    VStack(alignment: .leading, spacing: 4) {
+  @ViewBuilder
+  private func row<Value: View>(
+    combineInfo: Bool, @ViewBuilder value: () -> Value
+  ) -> some View {
+    let base = VStack(alignment: .leading, spacing: 4) {
       HStack(spacing: 8) {
-        Image(nsImage: GPUAppRowPresentation.icon(for: usage))
-          .resizable()
-          .frame(width: 18, height: 18)
-
-        Text(usage.name)
-          .lineLimit(1)
-
-        if usage.isSystem {
-          Text("system")
-            .font(.caption)
-            .foregroundStyle(.secondary)
-            .padding(.horizontal, 5)
-            .padding(.vertical, 1)
-            .background(.quaternary, in: Capsule())
+        if combineInfo {
+          rowInfo
+            .accessibilityElement(children: .combine)
+            .accessibilityLabel(GPUAppRowPresentation.accessibilityLabel(for: usage))
+        } else {
+          rowInfo
         }
-
-        Spacer(minLength: 8)
 
         value()
       }
@@ -225,24 +225,86 @@ struct GPUAppRowView: View {
       UsedShareBar(fraction: ratio)
     }
     .contentShape(Rectangle())
-    .accessibilityElement(children: .combine)
-    .accessibilityLabel(GPUAppRowPresentation.accessibilityLabel(for: usage))
+    .help(GPUAppRowPresentation.helpText(for: usage))
+
+    if combineInfo {
+      base.accessibilityElement(children: .contain)
+    } else {
+      base
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel(GPUAppRowPresentation.accessibilityLabel(for: usage))
+    }
+  }
+
+  private var rowInfo: some View {
+    HStack(spacing: 8) {
+      Image(nsImage: GPUAppRowPresentation.icon(for: usage))
+        .resizable()
+        .frame(width: 18, height: 18)
+        .accessibilityHidden(true)
+
+      if let entry = glossaryEntry {
+        VStack(alignment: .leading, spacing: 1) {
+          Text(entry.friendlyName)
+            .lineLimit(1)
+          Text(usage.name)
+            .font(.caption2)
+            .foregroundStyle(.secondary)
+            .lineLimit(1)
+        }
+      } else {
+        Text(usage.name)
+          .lineLimit(1)
+      }
+
+      if usage.isSystem {
+        Text("system")
+          .font(.caption)
+          .foregroundStyle(.secondary)
+          .padding(.horizontal, 5)
+          .padding(.vertical, 1)
+          .background(.quaternary, in: Capsule())
+      }
+
+      Spacer(minLength: 8)
+    }
   }
 }
 
-/// Icon and spoken label for a GPU ranking row, shared by both skins.
+/// Icon, bar scale, glossary lookup, and spoken label for a GPU ranking row,
+/// shared by both skins.
 enum GPUAppRowPresentation {
+  static func barFraction(for usage: GPUAppUsage) -> Double {
+    guard usage.gpuPercent.isFinite else { return 0 }
+    return min(max(usage.gpuPercent / 100, 0), 1)
+  }
+
+  static func glossaryEntry(for usage: GPUAppUsage) -> ProcessGlossary.Entry? {
+    if let appGroup = usage.appGroup {
+      return ProcessGlossary.entry(for: appGroup)
+    }
+    return ProcessGlossary.entry(forName: usage.name)
+  }
+
+  static func displayName(for usage: GPUAppUsage) -> String {
+    glossaryEntry(for: usage)?.friendlyName ?? usage.name
+  }
+
+  static func helpText(for usage: GPUAppUsage) -> String {
+    glossaryEntry(for: usage)?.blurb ?? ""
+  }
+
   @MainActor
   static func icon(for usage: GPUAppUsage) -> NSImage {
-    if let appGroup = usage.appGroup {
-      return AppIconProvider.icon(for: appGroup)
-    }
-    return NSImage(systemSymbolName: "gearshape.fill", accessibilityDescription: usage.name)
-      ?? NSImage()
+    AppIconProvider.icon(for: usage.appGroup)
   }
 
   static func accessibilityLabel(for usage: GPUAppUsage) -> String {
+    let name = glossaryEntry(for: usage).map { "\($0.friendlyName), \(usage.name)" } ?? usage.name
     let origin = usage.isSystem ? ", system process" : ""
-    return "\(usage.name)\(origin), \(ValueFormatting.percent(usage.gpuPercent)) of GPU time"
+    let formatted = ValueFormatting.percent(usage.gpuPercent)
+    guard formatted != "—" else { return "\(name)\(origin), GPU time unavailable" }
+    let number = formatted.hasSuffix("%") ? String(formatted.dropLast()) : formatted
+    return "\(name)\(origin), \(number) percent of GPU time"
   }
 }

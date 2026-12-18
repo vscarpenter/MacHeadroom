@@ -11,19 +11,10 @@ struct PopoverView: View {
     _selectedTab = State(initialValue: initialTab)
   }
 
-  private var groups: [AppGroup] {
-    selectedTab == .cpu ? store.topCPUGroups : store.topMemoryGroups
-  }
-
-  private var maxValue: Double {
-    guard let metric = selectedTab.metricKind else { return 0 }
-    return groups.first.flatMap { metric.value(of: $0) } ?? 0
-  }
-
   var body: some View {
     Group {
       if store.usesPorcelainAppearance {
-        PorcelainPopoverView(store: store, initialTab: selectedTab)
+        PorcelainPopoverView(store: store, selectedTab: $selectedTab)
       } else {
         standardPopover
       }
@@ -76,6 +67,7 @@ struct PopoverView: View {
         }
       }
       .font(.caption)
+      .monospacedDigit()
       .foregroundStyle(.secondary)
 
       MemoryPressureBadge(
@@ -83,26 +75,43 @@ struct PopoverView: View {
         swapUsedBytes: store.systemSummary.swapUsedBytes
       )
       .font(.caption)
+      .monospacedDigit()
       .foregroundStyle(.secondary)
     }
     .padding(12)
   }
 
   private var list: some View {
-    ScrollView {
-      LazyVStack(spacing: 10) {
-        switch selectedTab {
-        case .cpu: rankingRows(.cpu)
-        case .memory: rankingRows(.memory)
-        case .gpu: GPUPaneView(store: store)
-        case .drives: DrivesPaneView(store: store)
-        case .ports: PortsPaneView(store: store)
+    ScrollViewReader { proxy in
+      ScrollView {
+        VStack(spacing: 0) {
+          Color.clear
+            .frame(height: 0)
+            .accessibilityHidden(true)
+            .id("scroll-top")
+
+          LazyVStack(spacing: 10) {
+            switch selectedTab {
+            case .cpu:
+              rankingRows(.cpu)
+            case .memory:
+              rankingRows(.memory)
+            case .gpu:
+              GPUPaneView(store: store)
+                .animation(reduceMotion ? nil : .default, value: store.topGPUApps)
+            case .drives:
+              DrivesPaneView(store: store)
+            case .ports:
+              PortsPaneView(store: store)
+                .animation(reduceMotion ? nil : .default, value: store.portGroups)
+            }
+          }
+          .padding(12)
         }
       }
-      .padding(12)
-      .animation(reduceMotion ? nil : .default, value: groups)
-      .animation(reduceMotion ? nil : .default, value: store.portGroups)
-      .animation(reduceMotion ? nil : .default, value: store.topGPUApps)
+      .onChange(of: selectedTab) { _, _ in
+        proxy.scrollTo("scroll-top", anchor: .top)
+      }
     }
     // A fixed height, not maxHeight: the MenuBarExtra window sizes itself
     // once, at open, before the first sample lands. The ideal height must
@@ -112,22 +121,28 @@ struct PopoverView: View {
 
   @ViewBuilder
   private func rankingRows(_ metric: MetricKind) -> some View {
-    if groups.isEmpty {
-      Text("No data yet")
-        .foregroundStyle(.secondary)
-        .padding(.vertical, 20)
-    } else {
-      ForEach(groups) { group in
-        GroupRowView(group: group, metric: metric, maxValue: maxValue, store: store)
+    let groups = metric == .cpu ? store.topCPUGroups : store.topMemoryGroups
+    let maxValue = groups.first.flatMap { metric.value(of: $0) } ?? 0
+    Group {
+      if groups.isEmpty {
+        Text("No data yet")
+          .foregroundStyle(.secondary)
+          .padding(.vertical, 20)
+      } else {
+        ForEach(groups) { group in
+          GroupRowView(group: group, metric: metric, maxValue: maxValue, store: store)
+        }
       }
     }
+    .animation(reduceMotion ? nil : .default, value: groups)
   }
 
   private var footer: some View {
     HStack {
-      TimelineView(.periodic(from: .now, by: 1)) { context in
+      TimelineView(.periodic(from: .distantPast, by: 1)) { context in
         Text(ValueFormatting.updatedAgo(since: store.lastUpdated, now: context.date))
           .font(.caption)
+          .monospacedDigit()
           .foregroundStyle(.secondary)
       }
 
@@ -139,6 +154,8 @@ struct PopoverView: View {
         Image(systemName: "arrow.clockwise")
       }
       .buttonStyle(.plain)
+      .disabled(store.isRefreshing)
+      .opacity(store.isRefreshing ? 0.5 : 1)
       .accessibilityLabel("Refresh")
 
       Button {

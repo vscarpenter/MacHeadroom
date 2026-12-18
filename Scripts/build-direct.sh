@@ -60,7 +60,7 @@ fi
 # Guard against an overlay accidentally packaging Shared.xcconfig's
 # fallback version instead of the current Release version.
 release_settings="$(
-  xcodebuild -project SystemHeadroom.xcodeproj -scheme SystemHeadroom \
+  xcodebuild -project SystemHeadroom.xcodeproj -target SystemHeadroom \
     -configuration Release -showBuildSettings 2>/dev/null
 )"
 expected_version="$(

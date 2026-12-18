@@ -23,6 +23,11 @@ struct GPUSample: Sendable, Equatable {
   let tilerPercent: Double?
   let allocatedMemoryBytes: UInt64?
   let inUseMemoryBytes: UInt64?
+  /// Total dedicated VRAM when reported by a discrete GPU (Intel/AMD Macs).
+  var totalVRAMBytes: UInt64? = nil
+  /// True when `allocatedMemoryBytes` comes from discrete `vramUsedBytes` rather
+  /// than Apple silicon / unified `"Alloc system memory"`.
+  var isDedicatedVRAM: Bool = false
   /// false when the driver publishes no per-app GPU time at all. The
   /// ranking then says so, instead of calling every app idle.
   let reportsProcessUsage: Bool
@@ -31,6 +36,19 @@ struct GPUSample: Sendable, Equatable {
   let processPercents: [Int32: Double]?
   /// Registry names for pids outside the same-user process table.
   let processNames: [Int32: String]
+}
+
+/// How much of the system a tick should collect. Keeping hidden background
+/// ticks scoped to what is actually enabled avoids running port, GPU, volume,
+/// and SMART reads when only the menu bar percent or CPU alerts are active.
+enum SamplingScope: Int, Sendable, Equatable, Comparable {
+  case hostCPUOnly = 0
+  case processesAndHost = 1
+  case full = 2
+
+  static func < (lhs: SamplingScope, rhs: SamplingScope) -> Bool {
+    lhs.rawValue < rhs.rawValue
+  }
 }
 
 struct MonitorTick: Sendable, Equatable {
@@ -57,4 +75,7 @@ struct MonitorTick: Sendable, Equatable {
   let diskActivity: [String: DiskActivity]
   /// Always empty in the sandboxed build, which may not read SMART.
   let driveHealth: [DriveHealth]
+  /// Which portion of the system this tick collected; the store merges
+  /// narrower background ticks without wiping fields from the last full tick.
+  var scope: SamplingScope = .full
 }

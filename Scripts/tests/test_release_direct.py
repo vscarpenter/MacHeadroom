@@ -35,6 +35,7 @@ if tool == "xcodebuild":
     if "-version" in args:
         print("Xcode test fixture")
     elif "-showBuildSettings" in args:
+        assert "-target" in args and "-scheme" not in args, "Scope -showBuildSettings to -target (mutually exclusive with -scheme)"
         print("    MARKETING_VERSION = 1.1\n    CURRENT_PROJECT_VERSION = 15")
         print("    DIRECT_SPARKLE_PUBLIC_ED_KEY = " + key)
     elif "archive" in args:
@@ -63,7 +64,9 @@ elif tool == "codesign":
         sys.stdout.buffer.write(plistlib.dumps(entitlements))
     elif "-d" in args:
         print("Authority=" + identity)
-        print("TeamIdentifier=TEAM123456\nCodeDirectory flags=0x10000(runtime)\nTimestamp=test")
+        print("TeamIdentifier=" + os.environ.get("CODESIGN_TEAM", "TEAM123456"))
+        print(os.environ.get("CODESIGN_FLAGS", "CodeDirectory flags=0x10000(runtime)"))
+        print("Timestamp=test")
 elif tool == "xcrun":
     if args[0] == "--find":
         print("/fake/" + args[1])
@@ -114,10 +117,10 @@ class DirectReleaseTests(unittest.TestCase):
                                 DIRECT_DEVELOPER_TEAM_ID="TEAM123456",
                                 DIRECT_NOTARY_PROFILE="test-profile", COMMAND_LOG=str(self.log))
 
-    def run_script(self, *arguments, **environment):
+    def run_script(self, *arguments, cwd=None, output=None, **environment):
         return subprocess.run(["zsh", str(self.root / "Scripts/release-direct.sh"),
-                               "--output-dir", str(self.output), *arguments],
-                              env=dict(self.environment, **environment), text=True, capture_output=True)
+                               "--output-dir", str(self.output if output is None else output), *arguments],
+                              cwd=cwd, env=dict(self.environment, **environment), text=True, capture_output=True)
 
     def commands(self):
         return [json.loads(line) for line in self.log.read_text().splitlines()]
@@ -176,6 +179,34 @@ class DirectReleaseTests(unittest.TestCase):
         self.assertFalse(list(self.output.glob(".dmg-staging-*")))
         assessments = [command for command in self.commands() if command[0] == "spctl"]
         self.assertTrue(any("context:primary-signature" in command for command in assessments))
+
+    def test_codesign_multi_flag_runtime_and_team_mismatch(self):
+        ok = self.run_script(
+            output=self.root / "multi",
+            CODESIGN_FLAGS="CodeDirectory flags=0x10000(runtime,library-validation)")
+        self.assertEqual(ok.returncode, 0, ok.stdout + ok.stderr)
+
+        bad_team = self.run_script(output=self.root / "bad-team", CODESIGN_TEAM="WRONGTEAM9")
+        self.assertNotEqual(bad_team.returncode, 0)
+        self.assertIn("unexpected team", bad_team.stderr)
+
+        bad_flags = self.run_script(
+            output=self.root / "bad-flags", CODESIGN_FLAGS="Executable=/tmp/runtime/app")
+        self.assertNotEqual(bad_flags.returncode, 0)
+        self.assertIn("hardened runtime", bad_flags.stderr)
+
+    def test_dangling_symlink_and_relative_output_dir(self):
+        dangling = self.root / "dangling"
+        dangling.symlink_to(self.root / "missing")
+        rejected = self.run_script("--preflight", output=dangling)
+        self.assertNotEqual(rejected.returncode, 0)
+        self.assertIn("output directory already exists", rejected.stderr)
+
+        caller = self.root / "caller"
+        caller.mkdir()
+        rel = self.run_script(cwd=str(caller), output="rel-out")
+        self.assertEqual(rel.returncode, 0, rel.stdout + rel.stderr)
+        self.assertTrue((caller / "rel-out/release.json").is_file())
 
 
 if __name__ == "__main__":

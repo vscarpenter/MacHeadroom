@@ -36,8 +36,16 @@ if tool == "codesign":
         assert "--xml" in args
         sys.stdout.buffer.write(plistlib.dumps({}))
     elif "-dv" in args:
-        print("Authority=Developer ID Application: Example Developer (TEAM123456)")
-        print("CodeDirectory flags=0x10000(runtime)")
+        print("Authority=" + os.environ.get("CODESIGN_AUTHORITY", "Developer ID Application: Example Developer (TEAM123456)"))
+        team = os.environ.get("CODESIGN_TEAM", "TEAM123456")
+        if team:
+            print("TeamIdentifier=" + team)
+        flags = os.environ.get("CODESIGN_FLAGS", "CodeDirectory flags=0x10000(runtime)")
+        if flags:
+            print(flags)
+        ts = os.environ.get("CODESIGN_TIMESTAMP", "Timestamp=test")
+        if ts:
+            print(ts)
 elif tool in ("xcrun", "spctl", "lipo"):
     pass
 elif tool == "hdiutil":
@@ -57,19 +65,31 @@ elif tool == "hdiutil":
 elif tool == "generate_appcast":
     Path(args[args.index("-o") + 1]).write_text("<rss>signed appcast fixture</rss>\n")
 elif tool == "aws":
-    if args[:2] == ["s3api", "list-objects-v2"]:
+    if args[:2] == ["s3api", "head-object"]:
         bucket = args[args.index("--bucket") + 1]
-        prefix = args[args.index("--prefix") + 1]
-        if (cloud / bucket / prefix).exists():
-            print(prefix)
+        key = args[args.index("--key") + 1]
+        if os.environ.get("FAIL_HEAD") == "403":
+            sys.stderr.write("An error occurred (403) when calling the HeadObject operation: Forbidden\n")
+            sys.exit(254)
+        if not (cloud / bucket / key).is_file():
+            sys.stderr.write("An error occurred (404) when calling the HeadObject operation: Not Found\n")
+            sys.exit(254)
+    elif args[:2] == ["s3", "rm"]:
+        target = cloud / args[2][len("s3://"):]
+        if target.exists():
+            target.unlink()
     elif args[:2] == ["s3", "cp"]:
         def local_path(value):
             if value.startswith("s3://"):
                 return cloud / value[len("s3://"):]
             return Path(value)
         source, target = map(local_path, args[2:4])
-        if args[3].startswith("s3://") and os.environ.get("FAIL_UPLOAD") == "1":
-            sys.exit("simulated upload failure")
+        if args[3].startswith("s3://"):
+            if os.environ.get("FAIL_UPLOAD") == "1":
+                sys.exit("simulated upload failure")
+            fail_key = os.environ.get("FAIL_UPLOAD_KEY", "")
+            if fail_key and args[3].endswith("/" + fail_key):
+                sys.exit("simulated upload failure for " + fail_key)
         target.parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(source, target)
     elif args[:2] == ["cloudfront", "create-invalidation"]:
@@ -122,12 +142,13 @@ class DirectPublishTests(unittest.TestCase):
         self.environment = dict(os.environ, PATH=f"{self.bin}:{os.environ['PATH']}",
                                 COMMAND_LOG=str(self.log), FAKE_CLOUD=str(self.root / "cloud"),
                                 DIRECT_RELEASE_BUCKET="release", DIRECT_SITE_BUCKET="site",
-                                DIRECT_CLOUDFRONT_DISTRIBUTION_ID="distribution")
+                                DIRECT_CLOUDFRONT_DISTRIBUTION_ID="distribution",
+                                DIRECT_DEVELOPER_TEAM_ID="")
 
-    def run_script(self, *arguments, **environment):
+    def run_script(self, *arguments, cwd=None, dmg=None, **environment):
         return subprocess.run(["zsh", str(self.root / "Scripts/publish-direct.sh"),
-                               *arguments, str(self.dmg)],
-                              env=dict(self.environment, **environment), text=True, capture_output=True)
+                               *arguments, str(self.dmg if dmg is None else dmg)],
+                              cwd=cwd, env=dict(self.environment, **environment), text=True, capture_output=True)
 
     def commands(self):
         return [json.loads(line) for line in self.log.read_text().splitlines()] if self.log.exists() else []
@@ -219,6 +240,66 @@ class DirectPublishTests(unittest.TestCase):
                 self.assertNotEqual(result.returncode, 0)
                 self.assertIn(f"public {remote} differs", result.stderr)
                 self.assertFalse((output / "publish.json").exists())
+
+    def test_sibling_keys_do_not_trigger_false_existence_and_403_aborts(self):
+        updates = self.root / "cloud/release/updates"
+        updates.mkdir(parents=True)
+        (updates / "latest.json.bak").write_text("not a manifest")
+        (updates / "System-Headroom-Direct-1.1-15.dmg.sha256").write_text("digest")
+        result = self.run_script("--publish", "--output-dir", str(self.output))
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+
+        blocked = self.run_script("--publish", "--output-dir", str(self.root / "blocked"), FAIL_HEAD="403")
+        self.assertNotEqual(blocked.returncode, 0)
+        self.assertIn("could not check", blocked.stderr)
+
+    def test_codesign_requires_team_timestamp_and_anchored_runtime_flag(self):
+        multi = self.run_script(
+            "--stage-only", "--output-dir", str(self.root / "multi"),
+            DIRECT_DEVELOPER_TEAM_ID="TEAM123456",
+            CODESIGN_FLAGS="CodeDirectory flags=0x10000(runtime,library-validation)")
+        self.assertEqual(multi.returncode, 0, multi.stdout + multi.stderr)
+
+        for name, extra in [
+            ("missing-team", {"CODESIGN_TEAM": ""}),
+            ("not-set-team", {"CODESIGN_TEAM": "not set"}),
+            ("wrong-team", {"DIRECT_DEVELOPER_TEAM_ID": "OTHERTEAM1"}),
+            ("missing-timestamp", {"CODESIGN_TIMESTAMP": ""}),
+            ("runtime-substring", {"CODESIGN_FLAGS": "Executable=/path/to/runtime/app"}),
+        ]:
+            with self.subTest(name=name):
+                res = self.run_script("--stage-only", "--output-dir", str(self.root / name), **extra)
+                self.assertNotEqual(res.returncode, 0)
+
+    def test_relative_paths_resolve_against_caller_cwd(self):
+        caller = self.root / "caller"
+        caller.mkdir()
+        local_dmg = caller / "rel.dmg"
+        local_dmg.write_bytes(self.dmg.read_bytes())
+        result = self.run_script("--stage-only", "--output-dir", "out", cwd=str(caller), dmg="rel.dmg")
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertTrue((caller / "out/updates/latest.json").is_file())
+
+    def test_failed_mutable_upload_rolls_back_prior_mutable_objects(self):
+        updates = self.root / "cloud/release/updates"
+        updates.mkdir(parents=True)
+        (updates / "System-Headroom-Direct.dmg").write_bytes(b"old-alias")
+        (updates / "latest.json").write_text(json.dumps({
+            "version": "1.0", "build": "14", "key": "updates/old.dmg", "sha256": "old"
+        }))
+        result = self.run_script(
+            "--publish", "--output-dir", str(self.output),
+            FAIL_UPLOAD_KEY="updates/latest.json")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertEqual((updates / "System-Headroom-Direct.dmg").read_bytes(), b"old-alias")
+        self.assertTrue(any(c[:3] == ["aws", "cloudfront", "create-invalidation"] for c in self.commands()))
+
+    def test_failed_mutable_upload_removes_newly_created_first_object(self):
+        result = self.run_script(
+            "--publish", "--output-dir", str(self.root / "fresh-fail"),
+            FAIL_UPLOAD_KEY="updates/latest.json")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertFalse((self.root / "cloud/release/updates/System-Headroom-Direct.dmg").exists())
 
 
 if __name__ == "__main__":

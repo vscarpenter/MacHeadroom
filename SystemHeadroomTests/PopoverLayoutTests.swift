@@ -274,9 +274,10 @@ struct PopoverLayoutTests {
   @Test("A store that has not sampled yet opens the hardware panes at the same size", arguments: [true, false])
   @MainActor
   func waitingPanesKeepSize(usesPorcelain: Bool) throws {
-    let suiteName = "com.vinnycarpenter.SystemHeadroom.layout-tests"
+    let suiteName = "com.vinnycarpenter.SystemHeadroomTests.layout.\(UUID().uuidString)"
     let defaults = try #require(UserDefaults(suiteName: suiteName))
     defaults.removePersistentDomain(forName: suiteName)
+    defer { defaults.removePersistentDomain(forName: suiteName) }
     let waiting = MonitorStore(
       defaults: defaults, capability: .sandboxed,
       terminator: ProcessTerminator(

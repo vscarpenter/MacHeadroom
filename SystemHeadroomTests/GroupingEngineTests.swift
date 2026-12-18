@@ -86,6 +86,33 @@ struct GroupingEngineTests {
     #expect(top.map(\.name) == ["Apple", "Zebra"])
   }
 
+  @Test("Equal-valued groups with the same name break ties by groupKey")
+  func tieBreakingByGroupKey() {
+    let groups = [
+      appGroup(key: "pid:300", name: "node", cpuPercent: 5),
+      appGroup(key: "pid:100", name: "node", cpuPercent: 5),
+      appGroup(key: "pid:200", name: "node", cpuPercent: 5),
+    ]
+
+    let top = GroupingEngine.topGroups(from: groups, by: \.cpuPercent, limit: 10)
+    #expect(top.map(\.groupKey) == ["pid:100", "pid:200", "pid:300"])
+  }
+
+  @Test("AppGroup.sortedChildren orders by the requested metric with a PID tiebreaker")
+  func sortedChildrenByMetric() {
+    let children = [
+      measurement(pid: 20, parentPID: 1, name: "high-mem", cpuPercent: 1, memoryBytes: 500),
+      measurement(pid: 10, parentPID: 1, name: "high-cpu", cpuPercent: 9, memoryBytes: 100),
+      measurement(pid: 30, parentPID: 1, name: "tied", cpuPercent: 1, memoryBytes: 500),
+    ]
+    let group = AppGroup(
+      groupKey: "com.example.App", name: "App", bundleIdentifier: "com.example.App",
+      representativePID: 10, cpuPercent: 11, memoryBytes: 1100, children: children)
+
+    #expect(group.sortedChildren(by: .cpu).map(\.snapshot.pid) == [10, 20, 30])
+    #expect(group.sortedChildren(by: .memory).map(\.snapshot.pid) == [20, 30, 10])
+  }
+
   @Test("Top-N selection respects the limit even with more groups available")
   func topGroupsRespectsLimit() {
     let groups = (0..<20).map { index in

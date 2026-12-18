@@ -153,12 +153,17 @@ enum VolumeClassifier {
 /// IOBlockStorageDriver, which also holds the byte counters. Both are
 /// open under the App Sandbox (Evidence/gpu-drives-spike/).
 enum VolumeSampler {
-  private static let log = Logger(
-    subsystem: "com.vinnycarpenter.SystemHeadroom", category: "drives")
+  private static let log = Logger(subsystem: AppIdentity.logSubsystem, category: "drives")
 
-  private static let keys: Set<URLResourceKey> = [
+  /// Query locality first so `mountedVolumeURLs` does not prefetch capacity
+  /// attributes on stale network mounts that `VolumeClassifier` discards anyway.
+  private static let localityKeys: Set<URLResourceKey> = [
+    .volumeIsLocalKey, .volumeIsRootFileSystemKey,
+  ]
+
+  private static let detailKeys: Set<URLResourceKey> = [
     .volumeNameKey, .volumeTotalCapacityKey, .volumeAvailableCapacityKey,
-    .volumeIsLocalKey, .volumeIsRootFileSystemKey, .volumeLocalizedFormatDescriptionKey,
+    .volumeLocalizedFormatDescriptionKey,
   ]
 
   /// The per-tick read, under 1 ms. Hidden volumes are skipped: that
@@ -168,7 +173,7 @@ enum VolumeSampler {
   static func sampleFacts() -> [VolumeFacts] {
     let urls =
       FileManager.default.mountedVolumeURLs(
-        includingResourceValuesForKeys: Array(keys), options: [.skipHiddenVolumes]) ?? []
+        includingResourceValuesForKeys: Array(localityKeys), options: [.skipHiddenVolumes]) ?? []
     return urls.compactMap(facts(for:))
   }
 
@@ -199,9 +204,14 @@ enum VolumeSampler {
   }
 
   private static func facts(for url: URL) -> VolumeFacts? {
+    let locality: URLResourceValues
     let values: URLResourceValues
     do {
-      values = try url.resourceValues(forKeys: keys)
+      locality = try url.resourceValues(forKeys: localityKeys)
+      guard (locality.volumeIsLocal ?? false) || (locality.volumeIsRootFileSystem ?? false) else {
+        return nil
+      }
+      values = try url.resourceValues(forKeys: detailKeys)
     } catch {
       // A volume can unmount between the listing and this read. The
       // row is simply absent this tick.
@@ -215,8 +225,8 @@ enum VolumeSampler {
       totalBytes: UInt64(clamping: values.volumeTotalCapacity ?? 0),
       availableBytes: UInt64(clamping: values.volumeAvailableCapacity ?? 0),
       importantAvailableBytes: 0,
-      isLocal: values.volumeIsLocal ?? false,
-      isStartup: values.volumeIsRootFileSystem ?? false,
+      isLocal: locality.volumeIsLocal ?? false,
+      isStartup: locality.volumeIsRootFileSystem ?? false,
       formatDescription: values.volumeLocalizedFormatDescription)
     if let bsdName = bsdName(forMountPath: url.path) {
       attachDisk(bsdName: bsdName, to: &facts)

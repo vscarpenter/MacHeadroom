@@ -6,18 +6,30 @@ on:
   pull_request:
     branches: [ "main" ]
 
+permissions:
+  contents: read
+
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   test:
     name: Build and test
     runs-on: macos-latest
+    timeout-minutes: 30
 
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+
+      - name: Print runner toolchain
+        run: |
+          sw_vers
+          xcodebuild -version
+
       - name: Build and test
         # Ad-hoc signing needs no certificate but still embeds the sandbox
         # entitlement, so the TEST_HOST suite exercises the real sandboxed
@@ -32,24 +44,85 @@ jobs:
             CODE_SIGN_STYLE=Manual \
             CODE_SIGN_IDENTITY=- \
             DEVELOPMENT_TEAM= \
-            2>&1 | tee xcodebuild.log | xcbeautify
+            2>&1 | tee xcodebuild.log | { command -v xcbeautify >/dev/null 2>&1 && xcbeautify || cat; }
+
       - name: Guard against a zero-test pass
         # A test bundle that fails to load still reports TEST SUCCEEDED
         # with 0 tests executed; require the Swift Testing summary line.
-        run: grep -E "Test run with [1-9][0-9]* tests .* passed" xcodebuild.log
+        run: grep -E "Test run with [1-9][0-9]* tests? .* passed" xcodebuild.log
+
+      - name: Build App Store Release configuration
+        # Exercises Release.xcconfig (VALIDATE_PRODUCT=YES, ENABLE_USER_SCRIPT_SANDBOXING=YES)
+        # and verifies the App Store bundle stays Sparkle-free.
+        run: |
+          set -o pipefail
+          xcodebuild build \
+            -project SystemHeadroom.xcodeproj \
+            -scheme SystemHeadroom \
+            -configuration Release \
+            -destination 'generic/platform=macOS' \
+            -derivedDataPath build/appstore-ci \
+            CODE_SIGN_STYLE=Manual \
+            CODE_SIGN_IDENTITY=- \
+            DEVELOPMENT_TEAM= \
+            2>&1 | tee xcodebuild-release.log | { command -v xcbeautify >/dev/null 2>&1 && xcbeautify || cat; }
+          app="build/appstore-ci/Build/Products/Release/System Headroom.app"
+          test -d "$app"
+          test ! -e "$app/Contents/Frameworks/Sparkle.framework"
+
+      - name: Upload xcodebuild logs on failure
+        if: failure()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: xcodebuild-logs
+          path: |
+            xcodebuild.log
+            xcodebuild-release.log
+          retention-days: 7
+          if-no-files-found: ignore
 
   direct:
     name: Verify Direct distribution tooling
     runs-on: macos-latest
+    timeout-minutes: 30
+
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+
+      - name: Static checks for scripts, Python, and plists
+        run: |
+          set -euo pipefail
+          sh -n Scripts/embed-sparkle.sh
+          for script in \
+            Scripts/build-direct.sh \
+            Scripts/fetch-sparkle.sh \
+            Scripts/publish-direct.sh \
+            Scripts/release-direct.sh; do
+            zsh -n "$script"
+          done
+          python3 -B -m py_compile Scripts/direct-release Scripts/*.py Scripts/tests/*.py
+          plutil -lint \
+            SystemHeadroom/Info.plist \
+            SystemHeadroom/InfoDirect.plist \
+            SystemHeadroom/Resources/PrivacyInfo.xcprivacy \
+            SystemHeadroom/SystemHeadroom.entitlements \
+            SystemHeadroom/SystemHeadroomDirect.entitlements
+          if command -v shellcheck >/dev/null 2>&1; then
+            shellcheck Scripts/embed-sparkle.sh
+          fi
+
       - name: Test release orchestration and metadata
-        run: python3 -B -m unittest discover -s Scripts/tests -p 'test_*.py'
+        run: python3 -B -m unittest discover -s Scripts/tests -p 'test_*.py' -v
+
       - name: Test update signature verification
         run: xcrun swift Scripts/tests/test-direct-appcast.swift
+
       - name: Fetch pinned Sparkle
         run: Scripts/fetch-sparkle.sh
+
       - name: Build and verify universal Direct edition
         # Validation only. Developer ID signing, notarization, and publication
         # run explicitly on the release Mac with its Keychain credentials.

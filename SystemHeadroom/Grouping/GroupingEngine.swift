@@ -49,7 +49,10 @@ enum GroupingEngine {
         return nil
       }
       let sortedChildren = children.sorted { lhs, rhs in
-        (lhs.cpuPercent ?? -1) > (rhs.cpuPercent ?? -1)
+        let lhsCPU = lhs.cpuPercent ?? -1
+        let rhsCPU = rhs.cpuPercent ?? -1
+        if lhsCPU != rhsCPU { return lhsCPU > rhsCPU }
+        return lhs.snapshot.pid < rhs.snapshot.pid
       }
       let childPIDs = Set(sortedChildren.map(\.snapshot.pid))
       let matchingAppPIDs: [Int32]
@@ -111,7 +114,11 @@ enum GroupingEngine {
         if lhs.value != rhs.value {
           return lhs.value > rhs.value
         }
-        return lhs.group.name.localizedStandardCompare(rhs.group.name) == .orderedAscending
+        let comparison = lhs.group.name.localizedStandardCompare(rhs.group.name)
+        if comparison != .orderedSame {
+          return comparison == .orderedAscending
+        }
+        return lhs.group.groupKey < rhs.group.groupKey
       }
       .prefix(limit)
       .map(\.group)

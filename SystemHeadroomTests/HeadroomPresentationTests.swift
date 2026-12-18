@@ -66,6 +66,35 @@ struct HeadroomPresentationTests {
     #expect(ValueFormatting.updatedAgo(since: now, now: now) == "Updated just now")
     #expect(ValueFormatting.updatedAgo(since: now.addingTimeInterval(5), now: now) == "Updated just now")
     #expect(ValueFormatting.updatedAgo(since: now.addingTimeInterval(-12), now: now) == "Updated 12s ago")
+    #expect(ValueFormatting.updatedAgo(since: now.addingTimeInterval(-60), now: now) == "Updated 1m ago")
+    #expect(ValueFormatting.updatedAgo(since: now.addingTimeInterval(-125), now: now) == "Updated 2m ago")
+    #expect(ValueFormatting.updatedAgo(since: now.addingTimeInterval(-3_600), now: now) == "Updated 1h ago")
     #expect(ValueFormatting.updatedAgo(since: .distantPast, now: .distantFuture).hasPrefix("Updated "))
+  }
+
+  @Test("spokenValue avoids duplicate percent and RSS units and handles nil CPU")
+  func spokenValueFormatting() {
+    let measured = AppGroup(
+      groupKey: "com.example.App", name: "App", bundleIdentifier: "com.example.App",
+      representativePID: 1, cpuPercent: 18, memoryBytes: 2_000_000_000, children: [])
+    let fractional = AppGroup(
+      groupKey: "com.example.App", name: "App", bundleIdentifier: "com.example.App",
+      representativePID: 1, cpuPercent: 4.2, memoryBytes: 0, children: [])
+    let unmeasured = AppGroup(
+      groupKey: "com.example.App", name: "App", bundleIdentifier: "com.example.App",
+      representativePID: 1, cpuPercent: nil, memoryBytes: 0, children: [])
+
+    #expect(
+      ValueFormatting.spokenValue(.cpu, for: measured, memoryMetric: .residentSize)
+        == "18 percent CPU")
+    #expect(
+      ValueFormatting.spokenValue(.cpu, for: fractional, memoryMetric: .residentSize)
+        == "4.2 percent CPU")
+    #expect(
+      ValueFormatting.spokenValue(.cpu, for: unmeasured, memoryMetric: .residentSize)
+        == "CPU usage unavailable")
+    let rss = ValueFormatting.spokenValue(.memory, for: measured, memoryMetric: .residentSize)
+    #expect(rss == "\(ValueFormatting.bytes(2_000_000_000)) resident memory")
+    #expect(!rss.contains("RSS"))
   }
 }

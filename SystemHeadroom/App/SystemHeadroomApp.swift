@@ -25,9 +25,10 @@ struct SystemHeadroomApp: App {
 
   @ViewBuilder
   private var menuBarLabel: some View {
-    if store.showsMenuBarText, let cpuPercent = store.systemSummary.cpuPercent {
+    if store.showsMenuBarText, let cpuPercent = store.systemSummary.cpuPercent, cpuPercent.isFinite {
       Label {
         Text("\(Int(cpuPercent.rounded()))%")
+          .monospacedDigit()
       } icon: {
         Image("MenuBarGlyph")
       }

@@ -3,14 +3,21 @@
 /// the brief: no network, no third-party data. Only groups with no bundle
 /// identifier are eligible — real apps already carry their own names.
 enum ProcessGlossary {
-  struct Entry: Equatable {
+  struct Entry: Sendable, Equatable {
     let friendlyName: String
     let blurb: String
   }
 
+  static var catalogCount: Int { catalog.count }
+  static var uniqueKeyCount: Int { entriesByTruncatedName.count }
+
   static func entry(for group: AppGroup) -> Entry? {
-    guard group.bundleIdentifier == nil else { return nil }
-    return entriesByTruncatedName[truncated(group.name)]
+    entry(forName: group.name, bundleIdentifier: group.bundleIdentifier)
+  }
+
+  static func entry(forName name: String, bundleIdentifier: String? = nil) -> Entry? {
+    guard bundleIdentifier == nil else { return nil }
+    return entriesByTruncatedName[truncated(name)]
   }
 
   /// kinfo_proc.p_comm caps process names at MAXCOMLEN (16 characters), so
@@ -28,9 +35,9 @@ enum ProcessGlossary {
     return table
   }()
 
-  /// User-session daemons and agents only: App Sandbox hides root and
-  /// other-user processes, so system-level daemons never reach the list.
-  /// Blurbs are one calm, honest sentence about function.
+  /// User-session agents plus common system daemons that surface in the GPU
+  /// and Ports tabs (which can name root-owned clients and listeners). Blurbs
+  /// are one calm, honest sentence about function.
   private static let catalog: [(String, String, String)] = [
     ("biomesyncd", "Device Activity Sync",
      "Syncs the on-device activity history that powers Siri suggestions across your devices."),
@@ -82,10 +89,10 @@ enum ProcessGlossary {
      "Serves passwords and keys from your Keychain."),
     ("imagent", "iMessage & FaceTime",
      "Keeps you signed in to iMessage and FaceTime."),
-    ("identityservicesd", "Apple ID Services",
+    ("identityservicesd", "Apple Account Services",
      "Manages the encrypted identities behind iMessage, FaceTime, and Handoff."),
-    ("akd", "Apple ID Sign-In",
-     "Handles Apple ID authentication."),
+    ("akd", "Apple Account Sign-In",
+     "Handles Apple Account authentication."),
     ("passd", "Wallet & Apple Pay",
      "Manages Wallet passes and Apple Pay."),
     ("searchpartyuseragent", "Find My",
@@ -122,5 +129,43 @@ enum ProcessGlossary {
      "Frees space by removing caches and purgeable data."),
     ("QuickLookUIService", "Quick Look Preview",
      "Renders file previews for Quick Look."),
+    ("fileproviderd", "File Provider",
+     "Syncs files for cloud storage providers integrated with Finder."),
+    ("MTLCompilerService", "Metal Shader Compiler",
+     "Compiles graphics shaders that apps run on the GPU."),
+    ("VTDecoderXPCService", "Video Decoder",
+     "Decodes hardware-accelerated video playback for apps."),
+    ("parsecd", "Siri & Lookup",
+     "Fetches Spotlight and Look Up suggestions when enabled."),
+    ("chronod", "Widgets Service",
+     "Refreshes desktop and Notification Center widgets."),
+    ("accountsd", "Internet Accounts",
+     "Stores and coordinates your signed-in internet accounts."),
+    ("duetexpertd", "Proactive Suggestions",
+     "Ranks app and Siri suggestions based on recent activity."),
+    ("callservicesd", "Calls & FaceTime Audio",
+     "Manages FaceTime and Continuity phone calls."),
+    ("assistantd", "Siri Assistant",
+     "Processes Siri requests and voice commands."),
+    ("iconservicesagent", "Icon Cache",
+     "Generates and caches app and document icons."),
+    ("triald", "System Experiments",
+     "Delivers staged macOS feature and model updates."),
+    ("intelligenceplatformd", "On-Device Intelligence",
+     "Indexes private context used by Apple Intelligence features."),
+    ("AirPlayXPCHelper", "AirPlay",
+     "Streams audio and video to and from AirPlay devices."),
+    ("WindowServer", "Window Server",
+     "Draws every app window and composites the display."),
+    ("mDNSResponder", "Bonjour & DNS",
+     "Resolves domain names and discovers devices on your local network."),
+    ("airportd", "Wi-Fi Service",
+     "Manages Wi-Fi connections and nearby network scanning."),
+    ("bluetoothd", "Bluetooth Service",
+     "Manages connections to Bluetooth devices."),
+    ("coreaudiod", "Core Audio",
+     "Mixes and routes audio between apps and your speakers or microphones."),
+    ("configd", "System Configuration",
+     "Tracks network and system configuration changes."),
   ]
 }

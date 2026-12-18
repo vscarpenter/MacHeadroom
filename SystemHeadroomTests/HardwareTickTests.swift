@@ -147,6 +147,54 @@ struct HardwareTickTests {
     #expect(calls.withLock { $0 } == 2)
   }
 
+  @Test("Narrow background scopes skip hardware/volume/SMART reads and re-prime when upgraded to full")
+  func samplingScopesSkipUnneededWork() async {
+    let volumeCalls = OSAllocatedUnfairLock(initialState: 0)
+    let healthCalls = OSAllocatedUnfairLock(initialState: 0)
+    let service = SamplerService(
+      driveHealthReader: {
+        healthCalls.withLock { $0 += 1 }
+        return [Self.health]
+      },
+      slowReadIntervalNanoseconds: 60_000_000_000,
+      volumeFactsReader: {
+        volumeCalls.withLock { $0 += 1 }
+        return []
+      },
+      spaceReadingReader: { _ in nil })
+
+    let full = await service.tick(convention: .machineCapacity, scope: .full)
+    #expect(full.scope == .full)
+    #expect(volumeCalls.withLock { $0 } == 1)
+    #expect(healthCalls.withLock { $0 } == 1)
+
+    let hostOnly = await service.tick(convention: .machineCapacity, scope: .hostCPUOnly)
+    #expect(hostOnly.scope == .hostCPUOnly)
+    #expect(hostOnly.processes.isEmpty)
+    #expect(hostOnly.sockets == nil)
+    #expect(hostOnly.gpu == nil)
+    #expect(hostOnly.volumes.isEmpty)
+    #expect(hostOnly.driveHealth.isEmpty)
+    #expect(volumeCalls.withLock { $0 } == 1)
+    #expect(healthCalls.withLock { $0 } == 1)
+
+    let processesAndHost = await service.tick(
+      convention: .machineCapacity, scope: .processesAndHost)
+    #expect(processesAndHost.scope == .processesAndHost)
+    #expect(processesAndHost.sockets == nil)
+    #expect(processesAndHost.gpu == nil)
+    #expect(processesAndHost.volumes.isEmpty)
+    #expect(processesAndHost.driveHealth.isEmpty)
+    #expect(volumeCalls.withLock { $0 } == 1)
+    #expect(healthCalls.withLock { $0 } == 1)
+
+    // Returning to .full after a narrower tick refreshes drive health immediately.
+    let upgraded = await service.tick(convention: .machineCapacity, scope: .full)
+    #expect(upgraded.scope == .full)
+    #expect(volumeCalls.withLock { $0 } == 2)
+    #expect(healthCalls.withLock { $0 } == 2)
+  }
+
   @Test("With no reader, as in the sandboxed build, drive health stays empty")
   func noReaderNoHealth() async {
     let service = SamplerService(driveHealthReader: nil)
@@ -392,5 +440,41 @@ struct StoreHardwareTests {
         primed, gpu: PreviewFixtures.gpuSample, gpuApps: [],
         volumes: PreviewFixtures.volumes, activity: PreviewFixtures.diskActivity
       ).awaitsSecondSample)
+    #expect(!store(primed, gpu: PreviewFixtures.gpuSample, gpuApps: nil).awaitsSecondSample(for: .hostCPUOnly))
+    #expect(!store(primed, volumes: PreviewFixtures.volumes).awaitsSecondSample(for: .processesAndHost))
+
+    // Unprimed per-process CPU deltas after `.hostCPUOnly` ticks still trigger
+    // a follow-up when upgrading to `.processesAndHost` or `.full`.
+    let sampleGroup = AppGroup(
+      groupKey: "com.example.App", name: "App", bundleIdentifier: "com.example.App",
+      representativePID: 1, cpuPercent: nil, memoryBytes: 1_000, children: [])
+    let unprimedProcesses = MonitorStore.preview(
+      cpuGroups: [], memoryGroups: [sampleGroup], summary: primed)
+    #expect(!unprimedProcesses.awaitsSecondSample(for: .hostCPUOnly))
+    #expect(unprimedProcesses.awaitsSecondSample(for: .processesAndHost))
+    #expect(unprimedProcesses.awaitsSecondSample(for: .full))
+  }
+
+  @Test("Store samplingScope matches whether the popover or CPU alerts are active")
+  func samplingScopeMapping() throws {
+    let store = try Self.makeStore()
+    defer {
+      store.cpuAlertsEnabled = false
+      store.showsMenuBarText = false
+      store.popoverDidDisappear()
+    }
+    #expect(store.samplingScope == .hostCPUOnly)
+
+    store.showsMenuBarText = true
+    #expect(store.samplingScope == .hostCPUOnly)
+
+    store.cpuAlertsEnabled = true
+    #expect(store.samplingScope == .processesAndHost)
+
+    store.popoverDidAppear()
+    #expect(store.samplingScope == .full)
+
+    store.popoverDidDisappear()
+    #expect(store.samplingScope == .processesAndHost)
   }
 }

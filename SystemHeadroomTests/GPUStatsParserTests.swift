@@ -115,6 +115,36 @@ struct GPUStatsParserTests {
     #expect(reading.model == "AMD Radeon Pro 5500M")
   }
 
+  @Test("Discrete Intel/AMD GPUs fall back to GPU Activity(%) and vramUsedBytes/vramFreeBytes")
+  func discreteVRAMAndActivityFallback() throws {
+    let discrete = Self.accelerator(
+      statistics: [
+        "GPU Activity(%)": 42,
+        "vramUsedBytes": 2_000_000_000,
+        "vramFreeBytes": 6_000_000_000,
+      ],
+      model: "AMD Radeon Pro 5500M")
+    let reading = try #require(GPUStatsParser.reading(accelerator: discrete, clients: []))
+    #expect(reading.deviceUtilizationPercent == 42)
+    #expect(reading.allocatedMemoryBytes == 2_000_000_000)
+    #expect(reading.inUseMemoryBytes == nil)
+    #expect(reading.totalVRAMBytes == 8_000_000_000)
+    #expect(reading.isDedicatedVRAM)
+
+    let partial = Self.accelerator(
+      statistics: [
+        "GPU Activity(%)": 15,
+        "vramUsedBytes": 1_000_000_000,
+        "In use system memory": 500_000_000,
+      ],
+      model: "AMD Radeon Pro 5500M")
+    let partialReading = try #require(GPUStatsParser.reading(accelerator: partial, clients: []))
+    #expect(partialReading.allocatedMemoryBytes == 1_000_000_000)
+    #expect(partialReading.inUseMemoryBytes == nil)
+    #expect(partialReading.totalVRAMBytes == nil)
+    #expect(partialReading.isDedicatedVRAM)
+  }
+
   @Test("GPU time sums across usage entries and across one pid's clients")
   func sumsPerPID() throws {
     let clients = [

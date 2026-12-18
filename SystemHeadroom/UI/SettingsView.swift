@@ -2,20 +2,19 @@ import SwiftUI
 
 struct SettingsView: View {
   @Bindable var store: MonitorStore
-  let directEditionClaimURL: URL?
+  let updater: UpdaterClient?
 
   private let intervalOptions: [TimeInterval] = [2, 5, 10, 30]
   private let thresholdOptions = [50, 75, 90]
   private let sustainOptions = [30, 60, 120, 300]
   @State private var selectedTab: SettingsTab = .general
-  @State private var requestedHelpSection: HelpDestination?
 
   init(
     store: MonitorStore,
-    directEditionClaimURL: URL? = AppIdentity.directEditionClaimURL
+    updater: UpdaterClient? = UpdaterProvider.shared
   ) {
     self.store = store
-    self.directEditionClaimURL = directEditionClaimURL
+    self.updater = updater
   }
 
   var body: some View {
@@ -23,23 +22,14 @@ struct SettingsView: View {
       general
         .tabItem { Label("General", systemImage: "gearshape") }
         .tag(SettingsTab.general)
-      HelpView(
-        store: store,
-        directEditionClaimURL: directEditionClaimURL,
-        requestedSection: requestedHelpSection
-      )
+      HelpView(store: store)
         .tabItem { Label("Help", systemImage: "questionmark.circle") }
         .tag(SettingsTab.help)
-      AboutView()
+      AboutView(updater: updater, capability: store.terminationCapability)
         .tabItem { Label("About", systemImage: "info.circle") }
         .tag(SettingsTab.about)
     }
     .frame(width: 440)
-    .onChange(of: selectedTab) { _, newTab in
-      if newTab != .help {
-        requestedHelpSection = nil
-      }
-    }
   }
 
   private var general: some View {
@@ -52,6 +42,13 @@ struct SettingsView: View {
         }
 
         Toggle("Launch at login", isOn: $store.launchAtLogin)
+
+        if let message = store.launchAtLoginMessage {
+          Text(message)
+            .font(.caption)
+            .foregroundStyle(.secondary)
+            .fixedSize(horizontal: false, vertical: true)
+        }
 
         Toggle("Show CPU percent in the menu bar", isOn: $store.showsMenuBarText)
 
@@ -66,6 +63,16 @@ struct SettingsView: View {
 
       Section("Alerts") {
         Toggle("Notify me about sustained CPU use", isOn: $store.cpuAlertsEnabled)
+
+        if store.cpuAlertsEnabled, store.notificationsDenied {
+          Label(
+            "Notifications are off for System Headroom. Enable them in System Settings → Notifications to receive alerts.",
+            systemImage: "exclamationmark.triangle"
+          )
+          .font(.caption)
+          .foregroundStyle(.secondary)
+          .fixedSize(horizontal: false, vertical: true)
+        }
 
         Picker("Above", selection: $store.cpuAlertThresholdPercent) {
           ForEach(thresholdOptions, id: \.self) { percent in
@@ -86,6 +93,7 @@ struct SettingsView: View {
         )
         .font(.caption)
         .foregroundStyle(.secondary)
+        .fixedSize(horizontal: false, vertical: true)
       }
 
       Section("Appearance") {
@@ -98,26 +106,16 @@ struct SettingsView: View {
         Text("Porcelain Native is the default, with warmer surfaces and a clearer headroom view.")
           .font(.caption)
           .foregroundStyle(.secondary)
-      }
-
-      if DirectEditionAccessPresentation.isVisible(
-        canTerminate: store.canTerminate,
-        claimEndpoint: directEditionClaimURL
-      ) {
-        Section("Edition") {
-          LabeledContent("Current build", value: TerminationCapability.current.buildFlavorName)
-
-          Button("Compare editions…") {
-            requestedHelpSection = .directEdition
-            selectedTab = .help
-          }
-          .help("Open Help to compare the App Store and Direct editions.")
-          .accessibilityIdentifier("compare-direct-edition-button")
-        }
-        .accessibilityIdentifier("direct-edition-settings-section")
+          .fixedSize(horizontal: false, vertical: true)
       }
     }
     .padding(20)
+    .onAppear {
+      store.refreshLaunchAtLoginStatus()
+    }
+    .task {
+      await store.refreshNotificationStatus()
+    }
   }
 }
 

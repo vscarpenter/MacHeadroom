@@ -123,19 +123,20 @@ release verification, hosting requirements, and the stable website download
 link are in the
 [Direct edition runbook](Documentation/DirectEditionRunbook.md).
 
-The legacy App Store-purchase transfer is separate and remains disabled:
-leave `DIRECT_EDITION_CLAIM_URL` blank and any deployed claim service at
-`ClaimFlowEnabled=false`. The free website download does not use that service
-or depend on approval of its transfer model. Historical protocol and UI notes
-remain in [DirectEditionClaimAPI.md](Documentation/DirectEditionClaimAPI.md)
+The legacy App Store-purchase transfer flow has been retired; the free website
+download requires no claim token or receipt verification. `ClaimService/`
+retains only the minimal CloudFormation `ReleaseBucket` definition so the live
+Direct download bucket stays managed without replacement. Historical design
+notes remain in [DirectEditionClaimAPI.md](Documentation/DirectEditionClaimAPI.md)
 and [DirectEditionSettingsOptionA.md](Documentation/DirectEditionSettingsOptionA.md).
 
 ## How it's built
 
 - `Sampling/` reads the process table through `sysctl` and
   `proc_pidinfo`, then computes CPU percent from the delta between two
-  samples. `SamplerService` is the actor that owns that state and runs
-  the timer loop.
+  samples. `SamplerService` is the actor that owns that state and its clock
+  (while `MonitorStore` drives the timer loop and scopes hidden background
+  ticks).
 - `Sampling/` also reads the GPU and drives. `GPUSampler` and
   `VolumeSampler` read IORegistry properties, which the App Sandbox
   allows. `DriveHealthSampler` reads NVMe SMART data, which needs a user
@@ -158,9 +159,7 @@ and [DirectEditionSettingsOptionA.md](Documentation/DirectEditionSettingsOptionA
   appearance, emphasizing headroom, app identity, and warm amber signal
   details without changing measurements. A compact classic appearance
   remains available in Settings, alongside General controls, task-oriented
-  Help, and an About tab with version and links. When the separately gated
-  Direct transfer is configured, General shows one quiet edition-comparison
-  entry point and Help owns the explanation and verification states.
+  Help, and an About tab with version and links.
 - `Design/` holds the scripts that generate the app icon and the menu
   bar glyph. Edit the script and re-run it instead of touching the
   images.
@@ -186,16 +185,13 @@ options considered live in
 
 ## Status
 
-The core app is feature-complete. Its test suite covers the sampler,
-the grouping engine, the popover, the process
-glossary, the single-instance guard, the tabbed Settings window with
-its About screen, and the brand glyph in the menu bar. The icon ships
-as a traditional flat iconset for now; see
-[Design/AppIcon](Design/AppIcon/README.md) for the source layers and
-how to upgrade it to Icon Composer. Left to do: a final accessibility
-and Reduce Motion pass in a running build, the
-[macheadroom.com](https://macheadroom.com) landing page, and the
-actual App Store Connect submission.
+System Headroom is live on the Mac App Store and as a free Direct download at
+[macheadroom.com](https://www.macheadroom.com). Its test suite covers the
+sampler, the grouping engine, the popover, the process glossary, the
+single-instance guard, the tabbed Settings window (General, Help, About), and
+the brand glyph in the menu bar. The icon ships as a traditional flat iconset
+for now; see [Design/AppIcon](Design/AppIcon/README.md) for the source layers
+and how to upgrade it to Icon Composer.
 
 ## If you don't see the menu bar icon
 

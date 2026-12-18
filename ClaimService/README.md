@@ -1,53 +1,41 @@
-# System Headroom Direct claim verifier
+# System Headroom Direct release bucket IaC
 
-This is the AWS SAM verifier for a potential App Store-purchase transfer to
-System Headroom Direct. It is intentionally deployed with the claim flow off.
+The legacy App Store purchase-transfer (`ClaimService`) API, Lambda functions,
+DynamoDB table, HMAC secret, web claim page, and in-app `DirectEditionClaim`
+flow have been retired. System Headroom Direct is distributed as a free
+download from [macheadroom.com](https://www.macheadroom.com) with no purchase
+claim or token.
 
-## What is deployed
+## Why this template remains
 
-- API Gateway REST API with a low per-method throttle.
-- A health Lambda and a claim-verifier Lambda with reserved concurrency.
-- Encrypted, point-in-time-recoverable DynamoDB storage of keyed transaction
-  hashes only; the raw App Store transaction ID is never logged or stored.
-- A generated HMAC secret and a separate Secrets Manager secret for Apple's
-  In-App Purchase private key.
+The original SAM stack (`system-headroom-direct-claims`) created the live S3
+`ReleaseBucket` that stores notarized Direct DMGs and `latest.json` under
+`updates/`. `template.yaml` retains the `ReleaseBucket` resource with its
+original logical ID, `DeletionPolicy: Retain`, `UpdateReplacePolicy: Retain`,
+encryption, versioning, and public-access block so updating the stack does not
+replace or delete the bucket.
 
-The verifier uses Apple's App Store Server Node library to call **Get App
-Transaction Info** and verify the resulting signed app transaction when, and
-only when, the claim feature flag is explicitly enabled.
+## Before updating the existing stack
 
-## Safe deployment state
+- **Create and inspect a change set first.** Confirm `ReleaseBucket` has no
+  replacement (`Replacement: False` or unchanged).
+- **Orphaned & removed resources:**
+  - `ClaimsTable` (DynamoDB) previously had `DeletionPolicy: Retain`, so
+    updating the stack removes it from CloudFormation management while leaving
+    the physical table intact as an orphan until you explicitly delete it.
+  - `ClaimHashSecret`, `ClaimsApi`, `ClaimFunction`, `HandoffFunction`, and
+    `HealthFunction` had no `Retain` policy and will be deleted on update.
+- **Bucket policy (out-of-band):** The CloudFront OAC `s3:GetObject` bucket
+  policy is managed outside this template (do not attach a standalone
+  `AWS::S3::BucketPolicy` here without including the OAC statement, or live
+  downloads will return `403`). Ensure that bucket policy includes a `Deny`
+  statement when `aws:SecureTransport` is `false`.
+- Clean up any retired `/direct/api/*` or `/direct/claim/*` CloudFront
+  behaviors separately in the website distribution config if they are still
+  present.
 
-The deployed stack must retain these settings until App Review confirms the
-flow and protected delivery exists:
-
-```text
-ClaimFlowEnabled=false
-ClaimHandoffBaseUrl=(empty)
-```
-
-With those settings, `POST /v1/claims` returns `503` without parsing the body
-or calling Apple. `GET /health` reports `claimFlowEnabled: false` for a live
-deployment check.
-
-## Local verification
-
-```bash
-npm install
-npm run check
-npm test
-sam validate --lint --template-file template.yaml
-```
-
-Current SAM releases pass `--unsafe-perm` to npm. If the local npm version
-rejects that flag, install npm 10 in the ignored local helper directory and
-place it first on `PATH` for `sam build`:
+## Validation
 
 ```bash
-npm install --prefix .sam-tools npm@10
-PATH="$PWD/.sam-tools/node_modules/.bin:$PATH" sam build --template-file template.yaml
+aws cloudformation validate-template --template-body file://ClaimService/template.yaml
 ```
-
-Do not put the Apple `.p8` key in this directory, in source control, or in a
-Lambda environment variable. Store it only in Secrets Manager and pass the
-secret ARN as `AppStorePrivateKeySecretArn` at deployment.
