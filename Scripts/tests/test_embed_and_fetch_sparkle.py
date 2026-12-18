@@ -150,50 +150,86 @@ class FetchSparkleTests(unittest.TestCase):
 
 @unittest.skipUnless(shutil.which("zsh") and shutil.which("plutil"), "requires macOS tools")
 class BuildDirectTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.root = Path(self.tmp.name)
+        (self.root / "Scripts").mkdir()
+        shutil.copy2(SCRIPTS / "build-direct.sh", self.root / "Scripts/build-direct.sh")
+        (self.root / "Vendor/Sparkle/Sparkle.framework").mkdir(parents=True)
+        self.bin = self.root / "bin"
+        self.bin.mkdir()
+        shim = self.bin / "shim"
+        shim.write_text(
+            "#!/usr/bin/env python3\n"
+            "import os, plistlib, sys\n"
+            "from pathlib import Path\n"
+            "tool, args = Path(sys.argv[0]).name, sys.argv[1:]\n"
+            "if tool == 'xcodebuild':\n"
+            "    if '-version' in args: print('Xcode')\n"
+            "    elif '-showBuildSettings' in args:\n"
+            "        assert '-target' in args and '-scheme' not in args\n"
+            "        print('    MARKETING_VERSION = 1.6.0\\n    CURRENT_PROJECT_VERSION = 18')\n"
+            "    elif 'build' in args:\n"
+            "        dd = Path(args[args.index('-derivedDataPath') + 1])\n"
+            "        c = dd / 'Build/Products/Release/System Headroom Direct.app/Contents'\n"
+            "        (c / 'MacOS').mkdir(parents=True)\n"
+            "        (c / 'MacOS/System Headroom Direct').write_text('bin')\n"
+            "        (c / 'Frameworks/Sparkle.framework').mkdir(parents=True)\n"
+            "        (c / 'Info.plist').write_bytes(plistlib.dumps({\n"
+            "            'CFBundleShortVersionString': '1.6.0', 'CFBundleVersion': '18',\n"
+            "            'CFBundleIdentifier': 'com.vinnycarpenter.SystemHeadroom.Direct',\n"
+            "            'CFBundleExecutable': 'System Headroom Direct',\n"
+            "            'SUFeedURL': 'https://www.macheadroom.com/direct/appcast.xml',\n"
+            "            'SUPublicEDKey': 'key',\n"
+            "        }))\n"
+            "elif tool == 'codesign':\n"
+            "    sys.stdout.buffer.write(plistlib.dumps({}))\n"
+            "elif tool == 'launchctl':\n"
+            "    assert args == ['managername']\n"
+            "    print(os.environ['LAUNCHD_SESSION'])\n"
+        )
+        shim.chmod(0o755)
+        for t in ("xcodebuild", "codesign", "lipo", "launchctl"):
+            (self.bin / t).symlink_to(shim)
+
+    def run_build(self, *args, session):
+        return subprocess.run(
+            ["zsh", str(self.root / "Scripts/build-direct.sh"), *args],
+            env=dict(os.environ, PATH=f"{self.bin}:{os.environ['PATH']}",
+                     LAUNCHD_SESSION=session),
+            text=True, capture_output=True,
+        )
+
+    def build_ran(self):
+        return (self.root / "build/direct").exists()
+
     def test_build_direct_ad_hoc_scopes_show_build_settings_to_target(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
-            (root / "Scripts").mkdir()
-            shutil.copy2(SCRIPTS / "build-direct.sh", root / "Scripts/build-direct.sh")
-            (root / "Vendor/Sparkle/Sparkle.framework").mkdir(parents=True)
-            bin_dir = root / "bin"
-            bin_dir.mkdir()
-            shim = bin_dir / "shim"
-            shim.write_text(
-                "#!/usr/bin/env python3\n"
-                "import os, plistlib, sys\n"
-                "from pathlib import Path\n"
-                "tool, args = Path(sys.argv[0]).name, sys.argv[1:]\n"
-                "if tool == 'xcodebuild':\n"
-                "    if '-version' in args: print('Xcode')\n"
-                "    elif '-showBuildSettings' in args:\n"
-                "        assert '-target' in args and '-scheme' not in args\n"
-                "        print('    MARKETING_VERSION = 1.6.0\\n    CURRENT_PROJECT_VERSION = 18')\n"
-                "    elif 'build' in args:\n"
-                "        dd = Path(args[args.index('-derivedDataPath') + 1])\n"
-                "        c = dd / 'Build/Products/Release/System Headroom Direct.app/Contents'\n"
-                "        (c / 'MacOS').mkdir(parents=True)\n"
-                "        (c / 'MacOS/System Headroom Direct').write_text('bin')\n"
-                "        (c / 'Frameworks/Sparkle.framework').mkdir(parents=True)\n"
-                "        (c / 'Info.plist').write_bytes(plistlib.dumps({\n"
-                "            'CFBundleShortVersionString': '1.6.0', 'CFBundleVersion': '18',\n"
-                "            'CFBundleIdentifier': 'com.vinnycarpenter.SystemHeadroom.Direct',\n"
-                "            'CFBundleExecutable': 'System Headroom Direct',\n"
-                "            'SUFeedURL': 'https://www.macheadroom.com/direct/appcast.xml',\n"
-                "            'SUPublicEDKey': 'key',\n"
-                "        }))\n"
-                "elif tool == 'codesign':\n"
-                "    sys.stdout.buffer.write(plistlib.dumps({}))\n"
-            )
-            shim.chmod(0o755)
-            for t in ("xcodebuild", "codesign", "lipo"):
-                (bin_dir / t).symlink_to(shim)
-            res = subprocess.run(
-                ["zsh", str(root / "Scripts/build-direct.sh"), "--ad-hoc"],
-                env=dict(os.environ, PATH=f"{bin_dir}:{os.environ['PATH']}"),
-                text=True, capture_output=True,
-            )
-            self.assertEqual(res.returncode, 0, res.stdout + res.stderr)
+        res = self.run_build("--ad-hoc", session="Aqua")
+        self.assertEqual(res.returncode, 0, res.stdout + res.stderr)
+
+    def assert_stops_before_building(self, session):
+        res = self.run_build(session=session)
+        self.assertEqual(res.returncode, 1, res.stdout + res.stderr)
+        self.assertIn(session, res.stderr)
+        self.assertIn("--ad-hoc", res.stderr)
+        self.assertFalse(self.build_ran())
+
+    def test_build_direct_stops_before_building_in_a_daemon_hosted_shell(self):
+        self.assert_stops_before_building("System")
+
+    def test_build_direct_stops_before_building_over_ssh(self):
+        self.assert_stops_before_building("Background")
+
+    def test_build_direct_ad_hoc_builds_without_a_desktop_session(self):
+        res = self.run_build("--ad-hoc", session="System")
+        self.assertEqual(res.returncode, 0, res.stdout + res.stderr)
+        self.assertTrue(self.build_ran())
+
+    def test_build_direct_development_signing_builds_in_a_desktop_session(self):
+        res = self.run_build(session="Aqua")
+        self.assertEqual(res.returncode, 0, res.stdout + res.stderr)
+        self.assertTrue(self.build_ran())
 
 
 if __name__ == "__main__":
