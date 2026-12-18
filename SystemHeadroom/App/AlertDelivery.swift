@@ -64,9 +64,11 @@ final class NotificationAlertDelivery: NSObject, AlertDelivery, UNUserNotificati
   }
 }
 
-/// For previews and fixture stores: nothing is asked and nothing is sent.
-@MainActor
-final class NoOpAlertDelivery: AlertDelivery {
-  func requestAuthorization() {}
-  func deliver(_ alert: CPUAlert) {}
-}
+#if DEBUG
+  /// For previews and debug fixture stores: nothing is asked and nothing is sent.
+  @MainActor
+  final class NoOpAlertDelivery: AlertDelivery {
+    func requestAuthorization() {}
+    func deliver(_ alert: CPUAlert) {}
+  }
+#endif

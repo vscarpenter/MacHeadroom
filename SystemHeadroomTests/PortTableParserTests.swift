@@ -18,10 +18,11 @@ private func record<T>(_ value: T) -> Data {
   padded8(withUnsafeBytes(of: value) { Data($0) })
 }
 
-private func genHeader() -> Data {
+private func genHeader(count: UInt32 = 0, extraBytes: Int = 0) -> Data {
   var gen = mh_xinpgen()
-  gen.xig_len = UInt32(MemoryLayout<mh_xinpgen>.size)
-  return record(gen)
+  gen.xig_len = UInt32(MemoryLayout<mh_xinpgen>.size + extraBytes)
+  gen.xig_count = count
+  return padded8(withUnsafeBytes(of: gen) { Data($0) } + Data(repeating: 0, count: extraBytes))
 }
 
 private func socketRecord(lastPid: Int32, ePid: Int32 = 0) -> Data {
@@ -182,5 +183,71 @@ struct PortTableParserTests {
         tcpTable: tcp.prefix(tcp.count - 12), udpTable: emptyUDP) == nil)
     #expect(PortTableParser.listeningSockets(tcpTable: table(), udpTable: table()) == [])
     #expect(PortTableParser.listeningSockets(tcpTable: nil, udpTable: emptyUDP) == nil)
+  }
+
+  @Test("High-bit unknown record kinds are skipped without trapping")
+  func highBitUnknownKindSkipped() {
+    var gen = mh_xgen_n()
+    gen.xgn_len = 48
+    gen.xgn_kind = 0x8000_0001
+    let highBit = padded8(withUnsafeBytes(of: gen) { Data($0) } + Data(repeating: 0, count: 40))
+    let tcp = table(
+      inpcbRecord(localPort: 3000) + highBit + socketRecord(lastPid: 4242)
+        + tcpcbRecord(state: MH_TCPS_LISTEN))
+    #expect(PortTableParser.listeningSockets(tcpTable: tcp, udpTable: emptyUDP)?.count == 1)
+  }
+
+  @Test("Buffers truncated at a record boundary or leaving fewer than 8 trailer bytes are rejected")
+  func missingTrailerRejected() {
+    let body =
+      genHeader() + inpcbRecord(localPort: 80) + socketRecord(lastPid: 1)
+      + tcpcbRecord(state: MH_TCPS_LISTEN)
+    #expect(PortTableParser.listeningSockets(tcpTable: body, udpTable: emptyUDP) == nil)
+    #expect(
+      PortTableParser.listeningSockets(tcpTable: body + Data(repeating: 0, count: 4), udpTable: emptyUDP)
+        == nil)
+    #expect(PortTableParser.listeningSockets(tcpTable: genHeader(), udpTable: emptyUDP) == nil)
+  }
+
+  @Test("Mid-table shrunken socket records of 16 or 24 bytes are rejected instead of ending the walk")
+  func tinyShrunkenSocketRejected() {
+    for length: UInt32 in [16, 24] {
+      var gen = mh_xgen_n()
+      gen.xgn_len = length
+      gen.xgn_kind = UInt32(MH_XSO_SOCKET)
+      let shrunken = padded8(
+        withUnsafeBytes(of: gen) { Data($0) }
+          + Data(repeating: 0, count: Int(length) - MemoryLayout<mh_xgen_n>.size))
+      let tcp = table(
+        inpcbRecord(localPort: 3000) + shrunken + tcpcbRecord(state: MH_TCPS_LISTEN))
+      #expect(PortTableParser.listeningSockets(tcpTable: tcp, udpTable: emptyUDP) == nil)
+    }
+  }
+
+  @Test("Redacted header-only table with nonzero socket counts returns nil")
+  func redactedHeaderOnlyRejected() {
+    let redacted = genHeader(count: 17) + genHeader(count: 17)
+    #expect(PortTableParser.listeningSockets(tcpTable: redacted, udpTable: emptyUDP) == nil)
+  }
+
+  @Test("A grown xinpgen header parses and terminates cleanly")
+  func grownGenerationHeaderSupported() {
+    let tcp =
+      genHeader(count: 1, extraBytes: 8)
+      + inpcbRecord(localPort: 8080) + socketRecord(lastPid: 55)
+      + tcpcbRecord(state: MH_TCPS_LISTEN)
+      + genHeader(count: 1, extraBytes: 8)
+    let records = PortTableParser.listeningSockets(tcpTable: tcp, udpTable: emptyUDP)
+    #expect(records?.map(\.portNumber) == [8080])
+  }
+
+  @Test("Kernel pid 0 and negative pids are filtered out")
+  func nonPositivePidsFiltered() {
+    let tcp = table(
+      inpcbRecord(localPort: 80) + socketRecord(lastPid: 0) + tcpcbRecord(state: MH_TCPS_LISTEN),
+      inpcbRecord(localPort: 81) + socketRecord(lastPid: -1) + tcpcbRecord(state: MH_TCPS_LISTEN),
+      inpcbRecord(localPort: 82) + socketRecord(lastPid: 42) + tcpcbRecord(state: MH_TCPS_LISTEN))
+    let records = PortTableParser.listeningSockets(tcpTable: tcp, udpTable: emptyUDP)
+    #expect(records?.map(\.pid) == [42])
   }
 }

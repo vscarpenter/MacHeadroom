@@ -5,10 +5,17 @@ import Testing
 
 @Suite("Port row actions")
 struct PortRowActionsTests {
-  @Test("TCP ports open as http localhost URLs")
+  @Test("TCP ports open as http localhost URLs, with https on 443 and default ports omitted")
   func tcpURL() {
-    let port = ListeningPort(number: 3000, transport: .tcp)
-    #expect(PortRowActions.url(for: port) == URL(string: "http://localhost:3000"))
+    #expect(
+      PortRowActions.url(for: ListeningPort(number: 3000, transport: .tcp))
+        == URL(string: "http://localhost:3000"))
+    #expect(
+      PortRowActions.url(for: ListeningPort(number: 80, transport: .tcp))
+        == URL(string: "http://localhost"))
+    #expect(
+      PortRowActions.url(for: ListeningPort(number: 443, transport: .tcp))
+        == URL(string: "https://localhost"))
   }
 
   @Test("UDP ports have no URL")
@@ -60,5 +67,17 @@ struct PortRowActionsAliasTests {
     #expect(PortRowActions.preferredWebPort(in: both)?.number == 443)
     #expect(PortRowActions.preferredWebPort(in: [both[0]])?.number == 80)
     #expect(PortRowActions.preferredWebPort(in: [ListeningPort(number: 3000, transport: .tcp)]) == nil)
+  }
+
+  @Test(
+    "Malformed or injected hostnames are rejected",
+    arguments: [
+      "", "user@evil.com", "foo/bar", "foo?x=1", "foo#frag", "foo:8443",
+      "[::1]", "::1", "foo..bar", ".foo", "foo.", "-foo", "foo-",
+      "café.local", "has space.local", String(repeating: "a", count: 64) + ".local",
+    ])
+  func rejectsInvalidHosts(host: String) {
+    #expect(PortRowActions.url(for: ListeningPort(number: 443, transport: .tcp), host: host) == nil)
+    #expect(PortRowActions.url(for: ListeningPort(number: 80, transport: .tcp), host: host) == nil)
   }
 }

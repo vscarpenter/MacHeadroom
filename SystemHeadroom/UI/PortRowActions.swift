@@ -8,9 +8,15 @@ enum PortRowActions {
   static let flatItemLimit = 4
 
   /// A browser can open a TCP listener; there is nothing to open on UDP.
+  /// TCP 443 opens over https (and 80/443 drop their default port suffix),
+  /// matching `url(for:host:)`.
   static func url(for port: ListeningPort) -> URL? {
     guard port.transport == .tcp else { return nil }
-    return URL(string: "http://\(address(for: port))")
+    switch port.number {
+    case 443: return URL(string: "https://localhost")
+    case 80: return URL(string: "http://localhost")
+    default: return URL(string: "http://\(address(for: port))")
+    }
   }
 
   /// String(port.number), never interpolation of the UInt16 directly:
@@ -30,13 +36,43 @@ enum PortRowActions {
   }
 
   /// https for 443, http for 80, no port suffix either way; nil for any
-  /// other port.
+  /// other port or any host that is not a valid DNS hostname.
   static func url(for port: ListeningPort, host: String) -> URL? {
     guard port.transport == .tcp else { return nil }
+    let scheme: String
     switch port.number {
-    case 443: return URL(string: "https://\(host)")
-    case 80: return URL(string: "http://\(host)")
+    case 443: scheme = "https"
+    case 80: scheme = "http"
     default: return nil
+    }
+    guard isValidHostname(host) else { return nil }
+    var components = URLComponents()
+    components.scheme = scheme
+    components.host = host
+    return components.url
+  }
+
+  /// Accepts standard DNS hostnames only (ASCII letters, digits, and interior
+  /// hyphens across 1–63-byte dot-separated labels, total ≤ 253 bytes).
+  /// Rejects userinfo (`@`), ports (`:`), paths (`/`), queries (`?`),
+  /// fragments (`#`), whitespace, and raw IPv6 literals so `/etc/hosts`
+  /// cannot inject URL components.
+  private static func isValidHostname(_ host: String) -> Bool {
+    guard !host.isEmpty, host.utf8.count <= 253 else { return false }
+    let labels = host.split(separator: ".", omittingEmptySubsequences: false)
+    return labels.allSatisfy { label in
+      guard !label.isEmpty, label.utf8.count <= 63 else { return false }
+      guard let first = label.unicodeScalars.first, let last = label.unicodeScalars.last,
+        isASCIIAlphanumeric(first), isASCIIAlphanumeric(last)
+      else { return false }
+      return label.unicodeScalars.allSatisfy { isASCIIAlphanumeric($0) || $0 == "-" }
+    }
+  }
+
+  private static func isASCIIAlphanumeric(_ scalar: UnicodeScalar) -> Bool {
+    switch scalar.value {
+    case 48...57, 65...90, 97...122: true
+    default: false
     }
   }
 

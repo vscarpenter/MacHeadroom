@@ -15,8 +15,11 @@ actor SamplerService {
   private var hardwareBaseline: HardwareBaseline?
   private var lastGPUPercents: [Int32: Double]?
   private var lastDiskActivity: [String: DiskActivity] = [:]
-  private var slowReadTimestamp: UInt64?
-  private var purgeableBytes: UInt64?
+  private var spaceReadTimestamp: UInt64?
+  private var lastSpaceAttemptAvailable: UInt64?
+  private var healthReadTimestamp: UInt64?
+  private var cachedStartupSpace: (available: UInt64, important: UInt64)?
+  private var lastPhysicalDisks: Set<String>?
   private var driveHealth: [DriveHealth] = []
   private let timebase: mach_timebase_info_data_t
   private let logicalCoreCount: Int
@@ -24,6 +27,9 @@ actor SamplerService {
   private let driveHealthReader: (@Sendable () -> [DriveHealth])?
   private let slowReadIntervalNanoseconds: UInt64
   private let minimumHardwareWindowNanoseconds: UInt64
+  private let volumeFactsReader: @Sendable () -> [VolumeFacts]
+  private let spaceReadingReader: @Sendable (String) -> (available: UInt64, important: UInt64)?
+  private static let availableJumpRefreshBytes: UInt64 = 256_000_000
 
   /// What the GPU and disk deltas measure from. It is kept apart from
   /// the CPU baseline because its window has two limits the CPU delta
@@ -51,7 +57,11 @@ actor SamplerService {
     processMemoryMetric: ProcessMemoryMetric = .current,
     driveHealthReader: (@Sendable () -> [DriveHealth])? = SamplerService.liveDriveHealthReader(),
     slowReadIntervalNanoseconds: UInt64 = 60 * 1_000_000_000,
-    minimumHardwareWindowNanoseconds: UInt64 = 250_000_000
+    minimumHardwareWindowNanoseconds: UInt64 = 250_000_000,
+    volumeFactsReader: @escaping @Sendable () -> [VolumeFacts] = { VolumeSampler.sampleFacts() },
+    spaceReadingReader: @escaping @Sendable (String) -> (available: UInt64, important: UInt64)? = {
+      VolumeSampler.spaceReading(forMountPath: $0)
+    }
   ) {
     self.timebase = timebase
     self.logicalCoreCount = logicalCoreCount
@@ -59,6 +69,8 @@ actor SamplerService {
     self.driveHealthReader = driveHealthReader
     self.slowReadIntervalNanoseconds = slowReadIntervalNanoseconds
     self.minimumHardwareWindowNanoseconds = minimumHardwareWindowNanoseconds
+    self.volumeFactsReader = volumeFactsReader
+    self.spaceReadingReader = spaceReadingReader
   }
 
   /// nil in the sandboxed build: the SMART read opens a user client the
@@ -70,7 +82,9 @@ actor SamplerService {
 
   static func currentTimebase() -> mach_timebase_info_data_t {
     var info = mach_timebase_info_data_t()
-    mach_timebase_info(&info)
+    guard mach_timebase_info(&info) == KERN_SUCCESS, info.numer > 0, info.denom > 0 else {
+      return mach_timebase_info_data_t(numer: 1, denom: 1)
+    }
     return info
   }
 
@@ -100,9 +114,12 @@ actor SamplerService {
     }
     lastSocketsFailed = sockets == nil
 
-    let snapshotPIDs = Set(snapshots.map(\.pid))
+    let snapshotsByPID = Dictionary(
+      snapshots.map { ($0.pid, $0) },
+      uniquingKeysWith: { first, _ in first }
+    )
     var socketFallbackNames: [Int32: String] = [:]
-    for record in sockets ?? [] where !snapshotPIDs.contains(record.pid) {
+    for record in sockets ?? [] where snapshotsByPID[record.pid] == nil {
       socketFallbackNames[record.pid] = table.commandNamesByPID[record.pid]
     }
 
@@ -124,15 +141,15 @@ actor SamplerService {
       return ProcessMeasurement(snapshot: snapshot, cpuPercent: percent)
     }
 
-    let snapshotsByPID = Dictionary(
-      uniqueKeysWithValues: snapshots.map { ($0.pid, $0) }
-    )
     if resumingAfterPause {
       hardwareBaseline = nil
       lastGPUPercents = nil
       lastDiskActivity = [:]
     }
-    let hardware = sampleHardware(now: now, snapshotsByPID: snapshotsByPID)
+    let hardware = sampleHardware(
+      now: now,
+      startIdentitiesByPID: table.startIdentitiesByPID,
+      resumingAfterPause: resumingAfterPause)
 
     let hostTicks = HostSampler.sampleCPUTicks()
     let hostMemory = HostSampler.sampleMemory()
@@ -168,10 +185,10 @@ actor SamplerService {
   }
 
   private func sampleHardware(
-    now: UInt64, snapshotsByPID: [Int32: ProcessSnapshot]
+    now: UInt64, startIdentitiesByPID: [Int32: String], resumingAfterPause: Bool
   ) -> (gpu: GPUSample?, volumes: [VolumeSnapshot], activity: [String: DiskActivity]) {
     let reading = readGPU()
-    let drives = readDrives(now: now)
+    let drives = readDrives(now: now, resumingAfterPause: resumingAfterPause)
 
     var percents: [Int32: Double]?
     var activity: [String: DiskActivity] = [:]
@@ -189,10 +206,9 @@ actor SamplerService {
             current: reading.gpuTimeNanosecondsByPID,
             wallTimeNanoseconds: window,
             identityChanged: { pid in
-              guard let before = baseline.identitiesByPID[pid],
-                let current = snapshotsByPID[pid]?.startIdentity
-              else { return false }
-              return before != current
+              // Covers all PIDs (including root/other-user GPU clients) and
+              // treats nil <-> non-nil transitions as a changed process.
+              baseline.identitiesByPID[pid] != startIdentitiesByPID[pid]
             })
         }
         for (disk, current) in drives.counters {
@@ -205,7 +221,7 @@ actor SamplerService {
       lastDiskActivity = activity
       var identities: [Int32: String] = [:]
       for pid in (reading?.gpuTimeNanosecondsByPID ?? [:]).keys {
-        identities[pid] = snapshotsByPID[pid]?.startIdentity
+        identities[pid] = startIdentitiesByPID[pid]
       }
       hardwareBaseline = HardwareBaseline(
         timestamp: now,
@@ -242,39 +258,78 @@ actor SamplerService {
   }
 
   private func readDrives(
-    now: UInt64
+    now: UInt64, resumingAfterPause: Bool
   ) -> (volumes: [VolumeSnapshot], counters: [String: DiskCounters]) {
-    var facts = VolumeSampler.sampleFacts()
+    var facts = volumeFactsReader()
     let startupIndex = facts.firstIndex(where: \.isStartup)
-    refreshSlowReadsIfDue(now: now, startupMountPath: startupIndex.map { facts[$0].mountPath })
+    let currentDisks = Set(VolumeClassifier.snapshots(from: facts).compactMap(\.physicalDisk))
+    let startup = startupIndex.map {
+      (mountPath: facts[$0].mountPath, availableBytes: facts[$0].availableBytes)
+    }
+    refreshSlowReadsIfDue(
+      now: now,
+      resumingAfterPause: resumingAfterPause,
+      startup: startup,
+      currentDisks: currentDisks)
 
-    // Finder's free space is available plus purgeable. Available is
-    // read every tick; the purgeable share is the paced part.
-    if let startupIndex, let purgeableBytes {
-      let (sum, overflowed) = facts[startupIndex].availableBytes
-        .addingReportingOverflow(purgeableBytes)
-      facts[startupIndex].importantAvailableBytes = min(
-        overflowed ? .max : sum, facts[startupIndex].totalBytes)
+    if let startupIndex, let cached = cachedStartupSpace {
+      facts[startupIndex].importantAvailableBytes =
+        VolumeClassifier.estimatedImportantAvailableBytes(
+          currentAvailable: facts[startupIndex].availableBytes,
+          totalBytes: facts[startupIndex].totalBytes,
+          baselineAvailable: cached.available,
+          baselineImportant: cached.important)
     }
     return (VolumeClassifier.snapshots(from: facts), VolumeClassifier.counters(from: facts))
   }
 
-  /// Two reads are too slow or too invasive for every tick: purgeable
-  /// space costs about 11 ms, and SMART opens a user client on the
-  /// drive. Neither value moves quickly, so both refresh on the first
-  /// tick and then once per slow interval.
-  private func refreshSlowReadsIfDue(now: UInt64, startupMountPath: String?) {
-    if let last = slowReadTimestamp, now >= last, now - last < slowReadIntervalNanoseconds {
-      return
+  /// Two reads are too slow or too invasive for every tick: important-usage
+  /// space costs about 11 ms, and SMART opens a user client on the drive.
+  /// Both pace on `slowReadIntervalNanoseconds`, with early refresh when
+  /// plain available space jumps sharply or mounted physical disks change
+  /// (so unplugged drives do not linger). Transient space-read failures keep
+  /// the prior baseline instead of dropping Finder's free-space figure.
+  private func refreshSlowReadsIfDue(
+    now: UInt64,
+    resumingAfterPause: Bool,
+    startup: (mountPath: String, availableBytes: UInt64)?,
+    currentDisks: Set<String>
+  ) {
+    if let startup {
+      let availableJumped: Bool
+      if let baselineAvailable = lastSpaceAttemptAvailable ?? cachedStartupSpace?.available,
+        startup.availableBytes > baselineAvailable
+      {
+        availableJumped =
+          startup.availableBytes - baselineAvailable >= Self.availableJumpRefreshBytes
+      } else {
+        availableJumped = false
+      }
+      if isIntervalDue(since: spaceReadTimestamp, now: now) || availableJumped {
+        spaceReadTimestamp = now
+        lastSpaceAttemptAvailable = startup.availableBytes
+        if let reading = spaceReadingReader(startup.mountPath) {
+          cachedStartupSpace = reading
+        }
+      }
     }
-    slowReadTimestamp = now
-    purgeableBytes = startupMountPath.flatMap(VolumeSampler.purgeableBytes(forMountPath:))
-    if let driveHealthReader {
+
+    let disksChanged = lastPhysicalDisks != nil && lastPhysicalDisks != currentDisks
+    lastPhysicalDisks = currentDisks
+    if let driveHealthReader,
+      isIntervalDue(since: healthReadTimestamp, now: now) || resumingAfterPause || disksChanged
+    {
+      healthReadTimestamp = now
       driveHealth = driveHealthReader()
       if driveHealth.count != lastDriveHealthCount {
         Self.hardwareLog.notice("drive health read \(self.driveHealth.count) NVMe device(s)")
         lastDriveHealthCount = driveHealth.count
       }
     }
+  }
+
+  private func isIntervalDue(since last: UInt64?, now: UInt64) -> Bool {
+    guard let last, now >= last else { return true }
+    return now - last >= slowReadIntervalNanoseconds
   }
 }

@@ -194,4 +194,70 @@ struct ProcessTerminatorSuite {
     #expect(outcome == .processGone)
     #expect(handleVended == false)
   }
+
+  @Test("Non-positive pids abort immediately without signaling", arguments: [Int32(0), Int32(-1), Int32(-42)])
+  func nonPositivePidAborts(pid: Int32) {
+    var identityChecked = false
+    var signaled = false
+    let terminator = ProcessTerminator(
+      runningApplication: { _ in nil },
+      currentStartIdentity: { _ in identityChecked = true; return "1:1" },
+      sendSignal: { _, _ in signaled = true; return 0 })
+    #expect(terminator.forceQuit(Self.group(pid: pid, identity: "1:1")) == .processGone)
+    #expect(!identityChecked)
+    #expect(!signaled)
+  }
+
+  @Test("Multi-target groups terminate every verified target and skip gone ones")
+  func multiTargetGroupTerminatesAll() {
+    let first = ProcessSnapshot(
+      pid: 100, parentPID: 1, userID: 501, name: "Ghost Helper",
+      startIdentity: "100:1", cpuTimeTicks: 0, memoryBytes: 1)
+    let second = ProcessSnapshot(
+      pid: 200, parentPID: 1, userID: 501, name: "Ghost Helper",
+      startIdentity: "200:1", cpuTimeTicks: 0, memoryBytes: 1)
+    let group = AppGroup(
+      groupKey: "name:Ghost", name: "Ghost", bundleIdentifier: nil,
+      representativePID: 100, cpuPercent: nil, memoryBytes: 2,
+      children: [
+        ProcessMeasurement(snapshot: first, cpuPercent: nil),
+        ProcessMeasurement(snapshot: second, cpuPercent: nil),
+      ],
+      terminationTargetPIDs: [100, 200])
+    var signaled: [(Int32, Int32)] = []
+    let terminator = ProcessTerminator(
+      runningApplication: { _ in nil },
+      currentStartIdentity: { pid in pid == 200 ? "200:1" : nil },
+      sendSignal: { pid, sig in signaled.append((pid, sig)); return 0 })
+    let outcome = terminator.quit(group)
+    #expect(outcome == .signaled)
+    #expect(signaled.count == 1)
+    #expect(signaled[0].0 == 200)
+    #expect(signaled[0].1 == SIGTERM)
+  }
+
+  @Test("Multi-target failures prefer an actionable error over an earlier processGone")
+  func multiTargetPrefersActionableFailure() {
+    let first = ProcessSnapshot(
+      pid: 100, parentPID: 1, userID: 501, name: "App",
+      startIdentity: "100:1", cpuTimeTicks: 0, memoryBytes: 1)
+    let second = ProcessSnapshot(
+      pid: 200, parentPID: 1, userID: 501, name: "App",
+      startIdentity: "200:1", cpuTimeTicks: 0, memoryBytes: 1)
+    let group = AppGroup(
+      groupKey: "com.example.App", name: "App", bundleIdentifier: "com.example.App",
+      representativePID: 100, cpuPercent: nil, memoryBytes: 2,
+      children: [
+        ProcessMeasurement(snapshot: first, cpuPercent: nil),
+        ProcessMeasurement(snapshot: second, cpuPercent: nil),
+      ],
+      terminationTargetPIDs: [100, 200])
+    let terminator = ProcessTerminator(
+      runningApplication: { pid in
+        pid == 200 ? RunningAppHandle(terminate: { false }, forceTerminate: { false }) : nil
+      },
+      currentStartIdentity: { pid in pid == 200 ? "200:1" : nil },
+      sendSignal: { _, _ in 0 })
+    #expect(terminator.quit(group) == .appRefused)
+  }
 }

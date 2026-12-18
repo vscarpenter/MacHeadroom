@@ -48,6 +48,7 @@ enum ProcessMemoryMetric: Sendable, Equatable {
 struct ProcessTable: Sendable {
   let snapshots: [ProcessSnapshot]
   let commandNamesByPID: [Int32: String]
+  let startIdentitiesByPID: [Int32: String]
 }
 
 struct ProcessSnapshot: Sendable, Equatable {

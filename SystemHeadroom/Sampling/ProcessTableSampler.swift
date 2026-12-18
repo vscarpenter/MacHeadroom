@@ -21,9 +21,12 @@ enum ProcessTableSampler {
     memoryMetric: ProcessMemoryMetric = .current
   ) -> ProcessTable {
     let ownUID = geteuid()
-    let identities = enumerateProcesses()
+    var seenPIDs: Set<Int32> = []
+    let identities = enumerateProcesses().filter { seenPIDs.insert($0.pid).inserted }
     let names = Dictionary(
       identities.map { ($0.pid, $0.name) }, uniquingKeysWith: { first, _ in first })
+    let startIdentities = Dictionary(
+      identities.map { ($0.pid, $0.startIdentity) }, uniquingKeysWith: { first, _ in first })
     let snapshots = identities
       .filter { $0.userID == ownUID }
       .compactMap { identity -> ProcessSnapshot? in
@@ -42,7 +45,8 @@ enum ProcessTableSampler {
           memoryBytes: task.memoryBytes
         )
       }
-    return ProcessTable(snapshots: snapshots, commandNamesByPID: names)
+    return ProcessTable(
+      snapshots: snapshots, commandNamesByPID: names, startIdentitiesByPID: startIdentities)
   }
 
   /// Re-reads one pid's start-time identity immediately before a signal
@@ -126,7 +130,7 @@ enum ProcessTableSampler {
         proc_pid_rusage(pid, RUSAGE_INFO_V2, $0)
       }
     }
-    guard result == 0, usage.ri_phys_footprint > 0 else { return nil }
+    guard result == 0 else { return nil }
     return usage.ri_phys_footprint
   }
 }

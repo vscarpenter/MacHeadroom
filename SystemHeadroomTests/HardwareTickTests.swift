@@ -52,6 +52,101 @@ struct HardwareTickTests {
     #expect(calls.withLock { $0 } == 2)
   }
 
+  @Test("Drive health refreshes immediately when mounted physical disks change or on resume")
+  func healthRefreshesOnDiskChangeAndResume() async {
+    let calls = OSAllocatedUnfairLock(initialState: 0)
+    let startup = VolumeFacts(
+      mountPath: "/", name: "Macintosh HD", totalBytes: 500, availableBytes: 100,
+      importantAvailableBytes: 0, isLocal: true, isStartup: true,
+      physicalDisk: "disk0")
+    let external = VolumeFacts(
+      mountPath: "/Volumes/Ext", name: "Ext", totalBytes: 500, availableBytes: 200,
+      importantAvailableBytes: 0, isLocal: true, isStartup: false,
+      physicalDisk: "disk4")
+    let currentFacts = OSAllocatedUnfairLock(initialState: [startup, external])
+    let service = SamplerService(
+      driveHealthReader: {
+        calls.withLock { $0 += 1 }
+        return [Self.health]
+      },
+      slowReadIntervalNanoseconds: 60_000_000_000,
+      volumeFactsReader: { currentFacts.withLock { $0 } },
+      spaceReadingReader: { _ in (100, 140) })
+
+    _ = await service.tick(convention: .machineCapacity)
+    #expect(calls.withLock { $0 } == 1)
+
+    // Same disks inside slow interval: cached.
+    _ = await service.tick(convention: .machineCapacity)
+    #expect(calls.withLock { $0 } == 1)
+
+    // Unplug external disk: refreshes immediately.
+    currentFacts.withLock { $0 = [startup] }
+    _ = await service.tick(convention: .machineCapacity)
+    #expect(calls.withLock { $0 } == 2)
+
+    // Resuming after pause: refreshes immediately.
+    _ = await service.tick(convention: .machineCapacity, resumingAfterPause: true)
+    #expect(calls.withLock { $0 } == 3)
+  }
+
+  @Test("A transient startup space-read failure retains the prior cached reading")
+  func transientSpaceFailureRetainsBaseline() async throws {
+    let startup = VolumeFacts(
+      mountPath: "/", name: "Macintosh HD", totalBytes: 500, availableBytes: 100,
+      importantAvailableBytes: 0, isLocal: true, isStartup: true,
+      physicalDisk: "disk0")
+    let nextReading = OSAllocatedUnfairLock<(available: UInt64, important: UInt64)?>(
+      initialState: (100, 140))
+    let service = SamplerService(
+      driveHealthReader: nil,
+      slowReadIntervalNanoseconds: 0,
+      volumeFactsReader: { [startup] },
+      spaceReadingReader: { _ in nextReading.withLock { $0 } })
+
+    let first = await service.tick(convention: .machineCapacity)
+    #expect(try #require(first.volumes.first).freeBytes == 140)
+
+    nextReading.withLock { $0 = nil }
+    let second = await service.tick(convention: .machineCapacity)
+    #expect(try #require(second.volumes.first).freeBytes == 140)
+  }
+
+  @Test("A failed startup space refresh after an available-space jump respects pacing")
+  func failedJumpRefreshDoesNotHammerEveryTick() async {
+    let calls = OSAllocatedUnfairLock(initialState: 0)
+    let available = OSAllocatedUnfairLock<UInt64>(initialState: 1_000_000_000)
+    let reading = OSAllocatedUnfairLock<(available: UInt64, important: UInt64)?>(
+      initialState: (1_000_000_000, 1_500_000_000))
+    let service = SamplerService(
+      driveHealthReader: nil,
+      slowReadIntervalNanoseconds: 60_000_000_000,
+      volumeFactsReader: {
+        [
+          VolumeFacts(
+            mountPath: "/", name: "Macintosh HD", totalBytes: 10_000_000_000,
+            availableBytes: available.withLock { $0 }, importantAvailableBytes: 0,
+            isLocal: true, isStartup: true, physicalDisk: "disk0")
+        ]
+      },
+      spaceReadingReader: { _ in
+        calls.withLock { $0 += 1 }
+        return reading.withLock { $0 }
+      })
+
+    _ = await service.tick(convention: .machineCapacity)
+    #expect(calls.withLock { $0 } == 1)
+
+    available.withLock { $0 = 1_500_000_000 }
+    reading.withLock { $0 = nil }
+    _ = await service.tick(convention: .machineCapacity)
+    #expect(calls.withLock { $0 } == 2)
+
+    // Still at the same jumped availableBytes inside the slow interval: do not retry immediately.
+    _ = await service.tick(convention: .machineCapacity)
+    #expect(calls.withLock { $0 } == 2)
+  }
+
   @Test("With no reader, as in the sandboxed build, drive health stays empty")
   func noReaderNoHealth() async {
     let service = SamplerService(driveHealthReader: nil)
@@ -244,6 +339,28 @@ struct StoreHardwareTests {
     #expect(store.topGPUApps == nil)
     #expect(store.diskActivity.isEmpty)
     #expect(store.awaitsSecondSample)
+  }
+
+  @Test(
+    "Changing samplingInterval keeps existing hardware deltas intact",
+    .enabled(if: !TestHardware.isVirtualMachine, "needs a physical GPU and disk"))
+  func intervalChangeKeepsHardwareDeltas() async throws {
+    let store = try Self.makeStore(
+      sampler: SamplerService(minimumHardwareWindowNanoseconds: 20_000_000))
+    store.samplingInterval = 30
+    store.popoverDidAppear()
+    defer { store.popoverDidDisappear() }
+
+    await store.refreshNow()
+    try await Task.sleep(for: .milliseconds(150))
+    await store.refreshNow()
+    #expect(store.topGPUApps != nil)
+    #expect(!store.diskActivity.isEmpty)
+
+    store.samplingInterval = 10
+    await store.refreshNow()
+    #expect(store.topGPUApps != nil)
+    #expect(!store.diskActivity.isEmpty)
   }
 
   @Test("A reading that needs two samples asks for the quick follow-up")

@@ -113,4 +113,18 @@ struct HostCPUDeltaTests {
     let current = HostCPUTicks(user: 150, system: 70, idle: 880, nice: 0)
     #expect(HostCPUDelta.percent(previous: previous, current: current) == 70.0)
   }
+
+  @Test("Independent UInt32 counter wraparound yields the true delta")
+  func counterWraparound() {
+    let previous = HostCPUTicks(user: UInt32.max - 9, system: 0, idle: UInt32.max - 19, nice: 0)
+    let current = HostCPUTicks(user: 15, system: 0, idle: 55, nice: 0)
+    // deltaUser = 25, deltaIdle = 75, deltaTotal = 100
+    #expect(HostCPUDelta.percent(previous: previous, current: current) == 25.0)
+  }
+
+  @Test("Zero tick delta returns nil instead of dividing by zero")
+  func zeroDeltaReturnsNil() {
+    let ticks = HostCPUTicks(user: 10, system: 20, idle: 30, nice: 40)
+    #expect(HostCPUDelta.percent(previous: ticks, current: ticks) == nil)
+  }
 }

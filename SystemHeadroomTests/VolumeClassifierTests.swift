@@ -146,4 +146,29 @@ struct VolumeClassifierTests {
         "disk6": DiskCounters(readBytes: 30, writeBytes: 40),
       ])
   }
+
+  @Test("Estimated important-available space avoids double-counting purged cache")
+  func estimatedImportantAvailableBytes() {
+    // Baseline: 100 available + 40 purgeable = 140 important out of 500 total.
+    // macOS purges 40 -> available jumps to 140; estimate must stay 140, not 180.
+    #expect(
+      VolumeClassifier.estimatedImportantAvailableBytes(
+        currentAvailable: 140, totalBytes: 500,
+        baselineAvailable: 100, baselineImportant: 140) == 140)
+    // User frees even more past baselineImportant -> tracks currentAvailable.
+    #expect(
+      VolumeClassifier.estimatedImportantAvailableBytes(
+        currentAvailable: 200, totalBytes: 500,
+        baselineAvailable: 100, baselineImportant: 140) == 200)
+    // User writes 20 -> available drops to 80; estimate drops to 120.
+    #expect(
+      VolumeClassifier.estimatedImportantAvailableBytes(
+        currentAvailable: 80, totalBytes: 500,
+        baselineAvailable: 100, baselineImportant: 140) == 120)
+    // Clamps at totalBytes even if baselineImportant exceeded capacity.
+    #expect(
+      VolumeClassifier.estimatedImportantAvailableBytes(
+        currentAvailable: 100, totalBytes: 130,
+        baselineAvailable: 100, baselineImportant: 150) == 130)
+  }
 }

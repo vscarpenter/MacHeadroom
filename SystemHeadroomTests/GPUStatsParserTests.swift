@@ -51,6 +51,48 @@ struct GPUStatsParserTests {
 
     let wrongType = Self.accelerator(statistics: ["Device Utilization %": "busy"])
     #expect(GPUStatsParser.reading(accelerator: wrongType, clients: []) == nil)
+
+    let booleanUtil = Self.accelerator(statistics: ["Device Utilization %": true])
+    #expect(GPUStatsParser.reading(accelerator: booleanUtil, clients: []) == nil)
+
+    let infiniteUtil = Self.accelerator(statistics: ["Device Utilization %": Double.infinity])
+    #expect(GPUStatsParser.reading(accelerator: infiniteUtil, clients: []) == nil)
+
+    let nanUtil = Self.accelerator(statistics: ["Device Utilization %": Double.nan])
+    #expect(GPUStatsParser.reading(accelerator: nanUtil, clients: []) == nil)
+  }
+
+  @Test("Boolean and non-finite optional GPU counters are ignored")
+  func ignoresBooleanAndNonFiniteOptionalCounters() throws {
+    let props: [String: Any] = [
+      "PerformanceStatistics": [
+        "Device Utilization %": 10,
+        "Renderer Utilization %": Double.infinity,
+        "Tiler Utilization %": true,
+        "Alloc system memory": Double.nan,
+        "In use system memory": false,
+      ] as [String: Any],
+      "gpu-core-count": true,
+    ]
+    let reading = try #require(GPUStatsParser.reading(accelerator: props, clients: []))
+    #expect(reading.deviceUtilizationPercent == 10)
+    #expect(reading.rendererUtilizationPercent == nil)
+    #expect(reading.tilerUtilizationPercent == nil)
+    #expect(reading.allocatedMemoryBytes == nil)
+    #expect(reading.inUseMemoryBytes == nil)
+    #expect(reading.coreCount == nil)
+
+    let overflowProps: [String: Any] = [
+      "PerformanceStatistics": [
+        "Device Utilization %": 5,
+        "Alloc system memory": 1e30,
+      ] as [String: Any],
+      "gpu-core-count": Double.nan,
+    ]
+    let overflowReading = try #require(
+      GPUStatsParser.reading(accelerator: overflowProps, clients: []))
+    #expect(overflowReading.allocatedMemoryBytes == nil)
+    #expect(overflowReading.coreCount == nil)
   }
 
   @Test("Optional counters that are missing stay nil")

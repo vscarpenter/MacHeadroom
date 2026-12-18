@@ -121,6 +121,100 @@ struct GroupingEngineTests {
 
     #expect(top.isEmpty)
   }
+
+  @Test("Duplicate pids are deduplicated without crashing or double-counting")
+  func duplicatePIDsDeduplicated() throws {
+    let measurements = [
+      measurement(pid: 100, parentPID: 1, name: "node", cpuPercent: 12, memoryBytes: 500),
+      measurement(pid: 100, parentPID: 1, name: "node", cpuPercent: 12, memoryBytes: 500),
+    ]
+    let groups = GroupingEngine.group(measurements: measurements, metadataByPID: [:])
+    let node = try #require(groups.first)
+    #expect(groups.count == 1)
+    #expect(node.processCount == 1)
+    #expect(node.cpuPercent == 12)
+    #expect(node.memoryBytes == 500)
+  }
+
+  @Test("representativePID always belongs to children even when the matched app pid is absent")
+  func representativePIDStaysInChildren() throws {
+    let measurements = [
+      measurement(pid: 400, parentPID: 1, name: "Safari Helper (Renderer)", cpuPercent: 1, memoryBytes: 40),
+    ]
+    let metadata: [Int32: AppMetadata] = [
+      401: AppMetadata(pid: 401, bundleIdentifier: "com.apple.Safari", name: "Safari")
+    ]
+    let safari = try #require(
+      GroupingEngine.group(measurements: measurements, metadataByPID: metadata).first)
+    #expect(safari.children.contains { $0.snapshot.pid == safari.representativePID })
+    #expect(safari.representativePID == 400)
+  }
+
+  @Test("Duplicate localized app names resolve deterministically to the lowest pid")
+  func helperNameMatchIsDeterministic() throws {
+    let measurements = [
+      measurement(pid: 500, parentPID: 1, name: "Notes Helper", cpuPercent: 1, memoryBytes: 10),
+    ]
+    let metadata: [Int32: AppMetadata] = [
+      200: AppMetadata(pid: 200, bundleIdentifier: "com.example.second", name: "Notes"),
+      100: AppMetadata(pid: 100, bundleIdentifier: "com.example.first", name: "Notes"),
+      300: AppMetadata(pid: 300, bundleIdentifier: "com.example.third", name: "Notes"),
+    ]
+    for _ in 0..<10 {
+      let group = try #require(
+        GroupingEngine.group(measurements: measurements, metadataByPID: metadata).first)
+      #expect(group.groupKey == "com.example.first")
+    }
+  }
+
+  @Test("Multi-instance bundled apps and orphaned helper groups expose all top-level termination targets")
+  func terminationTargetsCoverMultipleInstancesAndOrphans() throws {
+    let measurements = [
+      measurement(pid: 200, parentPID: 1, name: "MyApp", cpuPercent: 1, memoryBytes: 10),
+      measurement(pid: 100, parentPID: 1, name: "MyApp", cpuPercent: 1, memoryBytes: 10),
+      measurement(pid: 101, parentPID: 100, name: "MyApp Helper", cpuPercent: 2, memoryBytes: 10),
+      measurement(pid: 600, parentPID: 1, name: "Ghost Helper", cpuPercent: 1, memoryBytes: 10),
+      measurement(pid: 601, parentPID: 1, name: "Ghost Helper", cpuPercent: 1, memoryBytes: 10),
+    ]
+    let metadata: [Int32: AppMetadata] = [
+      100: AppMetadata(pid: 100, bundleIdentifier: "com.example.MyApp", name: "MyApp"),
+      200: AppMetadata(pid: 200, bundleIdentifier: "com.example.MyApp", name: "MyApp"),
+      101: AppMetadata(pid: 101, bundleIdentifier: "com.example.MyApp.helper", name: "MyApp Helper"),
+    ]
+    let groups = GroupingEngine.group(measurements: measurements, metadataByPID: metadata)
+    let app = try #require(groups.first { $0.groupKey == "com.example.MyApp" })
+    #expect(app.representativePID == 100)
+    #expect(app.terminationTargetPIDs == [100, 200])
+
+    let orphan = try #require(groups.first { $0.groupKey == "name:Ghost" })
+    #expect(orphan.terminationTargetPIDs == [600, 601])
+  }
+
+  @Test("Truncated 16-byte helper names still match their running apps")
+  func truncatedHelperNamesMatch() {
+    let measurements = [
+      measurement(pid: 700, parentPID: 1, name: "Google Chrome He", cpuPercent: 1, memoryBytes: 10),
+      measurement(pid: 701, parentPID: 1, name: "Visual Studio Co", cpuPercent: 1, memoryBytes: 10),
+    ]
+    let metadata: [Int32: AppMetadata] = [
+      10: AppMetadata(pid: 10, bundleIdentifier: "com.google.Chrome", name: "Google Chrome"),
+      20: AppMetadata(pid: 20, bundleIdentifier: "com.microsoft.VSCode", name: "Visual Studio Code"),
+    ]
+    let groups = GroupingEngine.group(measurements: measurements, metadataByPID: metadata)
+    #expect(groups.first { $0.children.contains { $0.snapshot.pid == 700 } }?.groupKey == "com.google.Chrome")
+    #expect(groups.first { $0.children.contains { $0.snapshot.pid == 701 } }?.groupKey == "com.microsoft.VSCode")
+  }
+
+  @Test("Bare ' Helper' and mid-word ' HelperApp' are not stripped")
+  func helperSuffixBoundaryChecked() {
+    let measurements = [
+      measurement(pid: 800, parentPID: 1, name: " Helper", cpuPercent: 1, memoryBytes: 10),
+      measurement(pid: 801, parentPID: 1, name: "My HelperApp", cpuPercent: 1, memoryBytes: 10),
+    ]
+    let groups = GroupingEngine.group(measurements: measurements, metadataByPID: [:])
+    #expect(groups.map(\.groupKey) == ["pid:800", "pid:801"])
+    #expect(groups.map(\.name) == [" Helper", "My HelperApp"])
+  }
 }
 
 private func measurement(

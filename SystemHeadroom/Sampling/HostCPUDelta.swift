@@ -5,15 +5,16 @@ enum HostCPUDelta {
   static func percent(previous: HostCPUTicks?, current: HostCPUTicks) -> Double? {
     guard let previous else { return nil }
 
-    let deltaTotal = current.totalTicks &- previous.totalTicks
-    let deltaBusy = current.busyTicks &- previous.busyTicks
-    guard
-      current.totalTicks >= previous.totalTicks,
-      current.busyTicks >= previous.busyTicks,
-      deltaTotal > 0
-    else {
-      return nil
-    }
+    // Subtract each independent 32-bit counter with wrapping arithmetic before
+    // widening to UInt64: `idle` wraps every ~15–35 days on 14–32-core Macs.
+    let deltaUser = UInt64(current.user &- previous.user)
+    let deltaSystem = UInt64(current.system &- previous.system)
+    let deltaIdle = UInt64(current.idle &- previous.idle)
+    let deltaNice = UInt64(current.nice &- previous.nice)
+
+    let deltaBusy = deltaUser + deltaSystem + deltaNice
+    let deltaTotal = deltaBusy + deltaIdle
+    guard deltaTotal > 0 else { return nil }
 
     return (Double(deltaBusy) / Double(deltaTotal)) * 100
   }

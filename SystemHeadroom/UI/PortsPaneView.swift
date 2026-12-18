@@ -1,14 +1,19 @@
 import AppKit
 import SwiftUI
 
-/// The classic skin's Ports pane. Three states: unavailable (sysctl or
-/// parse failure this tick), empty, rows. Rows are uniform height so the
+/// The classic skin's Ports pane. Four states: waiting (before the first
+/// sample), unavailable (sysctl or parse failure this tick), empty, rows.
+/// Rows are uniform height so the
 /// pane's ideal height can never depend on content.
 struct PortsPaneView: View {
   let store: MonitorStore
 
   var body: some View {
-    if let rows = store.portGroups {
+    if store.lastUpdated == nil {
+      Text("No data yet")
+        .foregroundStyle(.secondary)
+        .padding(.vertical, 20)
+    } else if let rows = store.portGroups {
       if rows.isEmpty {
         Text("No listening ports")
           .foregroundStyle(.secondary)

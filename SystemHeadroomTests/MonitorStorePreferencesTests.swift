@@ -121,6 +121,31 @@ struct MonitorStorePreferencesTests {
     #expect(store.isSampling)
   }
 
+  @Test("Sampling interval clamps out-of-range and non-finite values")
+  @MainActor
+  func samplingIntervalClamps() throws {
+    #expect(MonitorStore.clampedSamplingInterval(0) == 5)
+    #expect(MonitorStore.clampedSamplingInterval(-5) == 5)
+    #expect(MonitorStore.clampedSamplingInterval(.infinity) == 5)
+    #expect(MonitorStore.clampedSamplingInterval(.nan) == 5)
+    #expect(MonitorStore.clampedSamplingInterval(0.01) == 1)
+    #expect(MonitorStore.clampedSamplingInterval(9_999) == 3_600)
+    #expect(MonitorStore.clampedSamplingInterval(10) == 10)
+
+    let (suiteName, defaults) = try makeDefaults()
+    defer { defaults.removePersistentDomain(forName: suiteName) }
+    defaults.set(Double.infinity, forKey: "samplingInterval")
+    let store = MonitorStore(defaults: defaults, alertDelivery: RecordingAlertDelivery())
+    #expect(store.samplingInterval == 5)
+
+    store.samplingInterval = 0.001
+    #expect(store.samplingInterval == 1)
+    #expect(defaults.double(forKey: "samplingInterval") == 1)
+    store.samplingInterval = 10_000
+    #expect(store.samplingInterval == 3_600)
+    #expect(defaults.double(forKey: "samplingInterval") == 3_600)
+  }
+
   private func makeDefaults() throws -> (String, UserDefaults) {
     let suiteName = "com.vinnycarpenter.SystemHeadroomTests.preferences.\(UUID().uuidString)"
     let defaults = try #require(UserDefaults(suiteName: suiteName))
