@@ -22,8 +22,8 @@ bucket names, or CloudFront distribution IDs here.
 
 ## Resuming from here (December 18, 2026)
 
-Branch `fix/build-direct-desktop-session-check` sits on `main` at
-`2d6590e`. It is local and not pushed. PRs #13 and #14 are merged.
+PR #15 (`fix/build-direct-desktop-session-check`) holds the fix on top
+of `main` at `2d6590e`. It is open. PRs #13 and #14 are merged.
 
 Done:
 
@@ -42,7 +42,7 @@ Done:
 
 Next:
 
-- Push the branch and open a PR. Both need Vinny's go-ahead.
+- Merge PR #15 once CI passes on it.
 - Cut Direct 1.6.1 (19). It was unpublished on December 17, and I did
   not recheck. Run the release from Terminal.app. A scratch-file probe
   showed Developer ID signing fails from a Rex pane too.
