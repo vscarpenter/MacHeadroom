@@ -9,12 +9,22 @@ enum AppSandboxStatus: Sendable, Equatable {
   case disabled
 
   static let current: AppSandboxStatus = {
-    let task = SecTaskCreateFromSelf(nil)
-    let value = task.flatMap {
-      SecTaskCopyValueForEntitlement($0, "com.apple.security.app-sandbox" as CFString, nil)
+    // Fail closed if the task or entitlement lookup errors out.
+    guard let task = SecTaskCreateFromSelf(nil) else { return .enabled }
+    var error: Unmanaged<CFError>?
+    let value = SecTaskCopyValueForEntitlement(
+      task, "com.apple.security.app-sandbox" as CFString, &error)
+    if let error {
+      error.release()
+      return .enabled
     }
-    return (value as? Bool) == true ? .enabled : .disabled
+    return status(forEntitlementValue: value)
   }()
+
+  static func status(forEntitlementValue value: Any?, hasError: Bool = false) -> AppSandboxStatus {
+    guard !hasError else { return .enabled }
+    return (value as? Bool) == true ? .enabled : .disabled
+  }
 }
 
 enum AppIdentity {

@@ -367,6 +367,13 @@ struct HardwareValueFormattingTests {
     #expect(ValueFormatting.megabytesPerSecond(bytesPerSecond) == expected)
   }
 
+  @Test(
+    "Non-finite or overflowing megabytes per second render as dashes",
+    arguments: [Double.nan, Double.infinity, -Double.infinity, 1e30, Double.greatestFiniteMagnitude])
+  func nonFiniteMegabytesPerSecond(bytesPerSecond: Double) {
+    #expect(ValueFormatting.megabytesPerSecond(bytesPerSecond) == "—")
+  }
+
   @Test("Throughput reads as one line, with dashes before the first reading")
   func throughput() {
     #expect(

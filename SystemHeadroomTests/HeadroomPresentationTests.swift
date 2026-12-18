@@ -1,3 +1,4 @@
+import Foundation
 import Testing
 
 @testable import SystemHeadroom
@@ -43,5 +44,28 @@ struct HeadroomPresentationTests {
     #expect(ValueFormatting.percent(12.4) == "12%")
     #expect(ValueFormatting.percent(99.5) == "100%")
     #expect(ValueFormatting.percent(nil) == "—")
+  }
+
+  @Test("Non-finite percents render as dashes and negative zero normalizes to 0.0%")
+  func nonFiniteAndNegativeZeroPercents() {
+    #expect(ValueFormatting.percent(Double.nan) == "—")
+    #expect(ValueFormatting.percent(Double.infinity) == "—")
+    #expect(ValueFormatting.percent(-Double.infinity) == "—")
+    #expect(ValueFormatting.percent(1e30) == "—")
+    #expect(ValueFormatting.percent(Double.greatestFiniteMagnitude) == "—")
+    #expect(ValueFormatting.percent(-0.0) == "0.0%")
+    #expect(ValueFormatting.percent(-0.01) == "0.0%")
+    #expect(ValueFormatting.percent(-1e30) == "0.0%")
+    #expect(ValueFormatting.percent(-Double.greatestFiniteMagnitude) == "0.0%")
+  }
+
+  @Test("updatedAgo handles nil, zero, elapsed, future, and extreme dates without trapping")
+  func updatedAgoFormatting() {
+    let now = Date(timeIntervalSinceReferenceDate: 1_000)
+    #expect(ValueFormatting.updatedAgo(since: nil, now: now) == "Updating…")
+    #expect(ValueFormatting.updatedAgo(since: now, now: now) == "Updated just now")
+    #expect(ValueFormatting.updatedAgo(since: now.addingTimeInterval(5), now: now) == "Updated just now")
+    #expect(ValueFormatting.updatedAgo(since: now.addingTimeInterval(-12), now: now) == "Updated 12s ago")
+    #expect(ValueFormatting.updatedAgo(since: .distantPast, now: .distantFuture).hasPrefix("Updated "))
   }
 }

@@ -68,7 +68,7 @@ struct StoreAlertTests {
 
     store.evaluateAlerts(
       groups: [Self.group("chrome", cpu: 10), Self.group("slack", cpu: 5)],
-      convention: .machineCapacity, logicalCoreCount: 14, now: Date())
+      convention: .machineCapacity, logicalCoreCount: 14, now: SuspendingClock.now)
 
     #expect(delivery.delivered.map(\.groupKey) == ["name:chrome"])
     #expect(delivery.delivered.first?.percentOfCore == 140)
@@ -89,7 +89,7 @@ struct StoreAlertTests {
 
     store.evaluateAlerts(
       groups: [Self.group("chrome", cpu: 10)], convention: .machineCapacity,
-      logicalCoreCount: 14, now: Date())
+      logicalCoreCount: 14, now: SuspendingClock.now)
 
     #expect(delivery.delivered.first?.percentOfCore == 140)
   }
@@ -102,7 +102,7 @@ struct StoreAlertTests {
 
     store.evaluateAlerts(
       groups: [Self.group("chrome", cpu: 10)], convention: .machineCapacity,
-      logicalCoreCount: 14, now: Date())
+      logicalCoreCount: 14, now: SuspendingClock.now)
 
     #expect(delivery.delivered.isEmpty)
     #expect(delivery.authorizationRequests == 0)
@@ -157,17 +157,75 @@ struct StoreAlertTests {
     defer { store.cpuAlertsEnabled = false }
     store.cpuAlertSustainSeconds = 0
     store.cpuAlertThresholdPercent = 50
-    let start = Date()
+    let start = SuspendingClock.now
 
     store.evaluateAlerts(
       groups: [Self.group(key: "pid:23574", name: "yes", bundleIdentifier: nil, pid: 23574, cpu: 7)],
       convention: .machineCapacity, logicalCoreCount: 14, now: start)
     store.evaluateAlerts(
-      groups: [], convention: .machineCapacity, logicalCoreCount: 14, now: start + 30)
+      groups: [], convention: .machineCapacity, logicalCoreCount: 14,
+      now: start.advanced(by: .seconds(30)))
     store.evaluateAlerts(
       groups: [Self.group(key: "pid:24983", name: "yes", bundleIdentifier: nil, pid: 24983, cpu: 7)],
-      convention: .machineCapacity, logicalCoreCount: 14, now: start + 60)
+      convention: .machineCapacity, logicalCoreCount: 14,
+      now: start.advanced(by: .seconds(60)))
 
     #expect(delivery.delivered.map(\.name) == ["yes"])
+  }
+
+  @Test("A nil CPU sample preserves an active episode instead of resetting it")
+  func nilSamplePreservesEpisode() {
+    let delivery = RecordingAlertDelivery()
+    let store = Self.makeStore(delivery: delivery)
+    store.cpuAlertsEnabled = true
+    defer { store.cpuAlertsEnabled = false }
+    store.cpuAlertSustainSeconds = 60
+    store.cpuAlertThresholdPercent = 90
+    let start = SuspendingClock.now
+
+    store.evaluateAlerts(
+      groups: [Self.group("worker", cpu: 120)], convention: .perCore,
+      logicalCoreCount: 14, now: start)
+    store.evaluateAlerts(
+      groups: [Self.group("worker", cpu: nil)], convention: .perCore,
+      logicalCoreCount: 14, now: start.advanced(by: .seconds(30)))
+    store.evaluateAlerts(
+      groups: [Self.group("worker", cpu: 120)], convention: .perCore,
+      logicalCoreCount: 14, now: start.advanced(by: .seconds(60)))
+
+    #expect(delivery.delivered.map(\.name) == ["worker"])
+  }
+
+  @Test("All qualifying groups beyond ten are evaluated")
+  func evaluatesBeyondTopTen() {
+    let delivery = RecordingAlertDelivery()
+    let store = Self.makeStore(delivery: delivery)
+    store.cpuAlertsEnabled = true
+    defer { store.cpuAlertsEnabled = false }
+    store.cpuAlertSustainSeconds = 0
+    store.cpuAlertThresholdPercent = 90
+
+    let groups = (1...12).map { index in
+      Self.group(
+        key: "pid:\(index)", name: "worker-\(index)", bundleIdentifier: nil,
+        pid: Int32(index), cpu: 100)
+    }
+    store.evaluateAlerts(
+      groups: groups, convention: .perCore, logicalCoreCount: 14, now: SuspendingClock.now)
+
+    #expect(delivery.delivered.count == 12)
+  }
+
+  @Test("Non-finite readings do not mask a finite sibling process with the same name")
+  func nonFiniteSiblingDoesNotMaskFinite() {
+    let groups = [
+      Self.group(key: "pid:1", name: "node", bundleIdentifier: nil, pid: 1, cpu: Double.nan),
+      Self.group(key: "pid:2", name: "node", bundleIdentifier: nil, pid: 2, cpu: 120),
+      Self.group(key: "pid:3", name: "node", bundleIdentifier: nil, pid: 3, cpu: Double.infinity),
+    ]
+    let candidates = MonitorStore.candidates(
+      from: groups, convention: .perCore, logicalCoreCount: 14)
+    #expect(candidates.map(\.groupKey) == ["name:node"])
+    #expect(candidates.map(\.percentOfCore) == [120])
   }
 }

@@ -75,7 +75,7 @@ enum DriveHealthSampler {
           availableSpare: page.availableSpare,
           availableSpareThreshold: page.availableSpareThreshold,
           percentageUsed: page.percentageUsed,
-          physicalDisk: IORegistry.searchChildren("BSD Name", from: service) as? String))
+          physicalDisk: IORegistry.wholeDiskBSDName(from: service)))
     }
     return drives
   }

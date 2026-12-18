@@ -88,6 +88,26 @@ enum VolumeClassifier {
     return counters
   }
 
+  /// Estimates Finder's important-available capacity between paced slow reads
+  /// without double-counting space macOS just purged from cache.
+  static func estimatedImportantAvailableBytes(
+    currentAvailable: UInt64,
+    totalBytes: UInt64,
+    baselineAvailable: UInt64,
+    baselineImportant: UInt64
+  ) -> UInt64 {
+    let purgeable =
+      baselineImportant > baselineAvailable ? baselineImportant - baselineAvailable : 0
+    let estimate: UInt64
+    if currentAvailable >= baselineAvailable {
+      estimate = max(currentAvailable, baselineImportant)
+    } else {
+      let (sum, overflowed) = currentAvailable.addingReportingOverflow(purgeable)
+      estimate = overflowed ? .max : sum
+    }
+    return min(estimate, totalBytes)
+  }
+
   private static func isDrive(_ facts: VolumeFacts) -> Bool {
     guard facts.totalBytes > 0 else { return false }
     if facts.isStartup { return true }
@@ -144,7 +164,7 @@ enum VolumeSampler {
   /// The per-tick read, under 1 ms. Hidden volumes are skipped: that
   /// drops Time Machine snapshot mounts and the system's own helper
   /// volumes. `importantAvailableBytes` is left at zero here; the
-  /// caller fills it from `purgeableBytes`.
+  /// caller fills it from the paced `spaceReading` baseline.
   static func sampleFacts() -> [VolumeFacts] {
     let urls =
       FileManager.default.mountedVolumeURLs(
@@ -152,25 +172,30 @@ enum VolumeSampler {
     return urls.compactMap(facts(for:))
   }
 
-  /// Space the system can reclaim on demand: Finder's free-space figure
-  /// minus plain available capacity. The important-usage read measured
-  /// about 11 ms per call, against under 1 ms for everything else in
-  /// the sweep, so SamplerService paces this one. nil when the volume
-  /// reports no important-usage figure (every volume but the startup
-  /// one, as measured).
-  static func purgeableBytes(forMountPath path: String) -> UInt64? {
+  /// Reads plain available capacity alongside Finder's important-usage figure
+  /// in one call. The important-usage read measured about 11 ms per call, so
+  /// SamplerService paces this read. nil when unavailable or non-positive.
+  static func spaceReading(forMountPath path: String) -> (available: UInt64, important: UInt64)? {
     do {
       let values = try URL(fileURLWithPath: path).resourceValues(forKeys: [
         .volumeAvailableCapacityKey, .volumeAvailableCapacityForImportantUsageKey,
       ])
       guard let important = values.volumeAvailableCapacityForImportantUsage, important > 0,
-        let available = values.volumeAvailableCapacity
+        let available = values.volumeAvailableCapacity, available >= 0
       else { return nil }
-      return UInt64(clamping: important - Int64(available))
+      return (UInt64(available), UInt64(important))
     } catch {
       log.debug("purgeable space unreadable: \(error.localizedDescription, privacy: .public)")
       return nil
     }
+  }
+
+  /// Space the system can reclaim on demand: Finder's free-space figure
+  /// minus plain available capacity. nil when the volume reports no
+  /// important-usage figure (every volume but the startup one, as measured).
+  static func purgeableBytes(forMountPath path: String) -> UInt64? {
+    guard let reading = spaceReading(forMountPath: path) else { return nil }
+    return reading.important > reading.available ? reading.important - reading.available : 0
   }
 
   private static func facts(for url: URL) -> VolumeFacts? {
@@ -236,15 +261,28 @@ enum VolumeSampler {
     let disk = IORegistry.withFirstAncestor(of: media, conformingTo: "IOBlockStorageDriver") {
       driver -> (name: String?, counters: DiskCounters?) in
       let statistics = IORegistry.property("Statistics", of: driver) as? [String: Any]
-      let read = (statistics?["Bytes (Read)"] as? NSNumber)?.uint64Value
-      let written = (statistics?["Bytes (Write)"] as? NSNumber)?.uint64Value
+      let read = unsignedBytes(statistics?["Bytes (Read)"])
+      let written = unsignedBytes(statistics?["Bytes (Write)"])
       var counters: DiskCounters?
       if let read, let written {
         counters = DiskCounters(readBytes: read, writeBytes: written)
       }
-      return (IORegistry.searchChildren("BSD Name", from: driver) as? String, counters)
+      return (IORegistry.wholeDiskBSDName(from: driver), counters)
     }
     facts.physicalDisk = disk?.name
     facts.counters = disk?.counters
+  }
+
+  private static func unsignedBytes(_ value: Any?) -> UInt64? {
+    guard let number = value as? NSNumber,
+      CFGetTypeID(number) != CFBooleanGetTypeID()
+    else { return nil }
+    let raw = number.doubleValue
+    guard raw.isFinite, raw >= 0 else { return nil }
+    let typeChar = number.objCType.pointee
+    if typeChar == CChar(UInt8(ascii: "f")) || typeChar == CChar(UInt8(ascii: "d")) {
+      guard raw < 0x1p64 else { return nil }
+    }
+    return number.uint64Value
   }
 }

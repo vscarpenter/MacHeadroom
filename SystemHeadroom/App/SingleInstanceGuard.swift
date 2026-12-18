@@ -17,11 +17,48 @@ final class SingleInstanceGuard {
   private let terminate: @MainActor () -> Void
   private var observer: NSObjectProtocol?
 
+  /// Encodes a shared monotonic launch timestamp plus a UUID so two instances
+  /// launched at the same instant break ties deterministically instead of
+  /// both terminating.
+  nonisolated static func makeIdentifier(
+    timestampNanoseconds: UInt64 = DispatchTime.now().uptimeNanoseconds,
+    token: String = UUID().uuidString
+  ) -> String {
+    "\(timestampNanoseconds):\(token)"
+  }
+
+  /// Returns true when this instance should yield to `senderIdentifier`.
+  /// Timestamped identifiers compare `(timestamp, token)` so the newer launch
+  /// wins even under simultaneous delivery; unstructured identifiers fall back
+  /// to yielding to any distinct sender (preserving compatibility with older
+  /// PID-only builds and legacy test fixtures).
+  nonisolated static func shouldYield(ownIdentifier: String, senderIdentifier: String) -> Bool {
+    guard senderIdentifier != ownIdentifier else { return false }
+    if let own = parseIdentifier(ownIdentifier), let sender = parseIdentifier(senderIdentifier) {
+      if sender.timestamp != own.timestamp {
+        return sender.timestamp > own.timestamp
+      }
+      return sender.token > own.token
+    }
+    return true
+  }
+
+  private nonisolated static func parseIdentifier(
+    _ value: String
+  ) -> (timestamp: UInt64, token: String)? {
+    guard let colon = value.firstIndex(of: ":"),
+      let timestamp = UInt64(value[..<colon])
+    else { return nil }
+    let token = String(value[value.index(after: colon)...])
+    guard !token.isEmpty else { return nil }
+    return (timestamp, token)
+  }
+
   /// Tests inject their own notification name so fixture notices never
   /// reach the host app's real guard, which would terminate the test host.
   init(
     notificationName: Notification.Name = SingleInstanceGuard.takeoverNotification,
-    ownIdentifier: String = String(ProcessInfo.processInfo.processIdentifier),
+    ownIdentifier: String = SingleInstanceGuard.makeIdentifier(),
     terminate: @escaping @MainActor () -> Void = { NSApp.terminate(nil) }
   ) {
     self.notificationName = notificationName
@@ -37,7 +74,9 @@ final class SingleInstanceGuard {
     observer = center.addObserver(
       forName: notificationName, object: nil, queue: .main
     ) { notification in
-      guard let sender = notification.object as? String, sender != own else {
+      guard let sender = notification.object as? String,
+        SingleInstanceGuard.shouldYield(ownIdentifier: own, senderIdentifier: sender)
+      else {
         return
       }
       Task { @MainActor in fire() }

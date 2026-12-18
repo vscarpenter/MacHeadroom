@@ -32,8 +32,9 @@ enum PortGroupBuilder {
       } else {
         let key = "port-pid:\(record.pid)"
         portsByRowKey[key, default: []].insert(port)
+        let fallback = fallbackNamesByPID[record.pid] ?? ""
         systemRowInfo[key] = (
-          fallbackNamesByPID[record.pid] ?? "pid \(record.pid)", record.pid
+          fallback.isEmpty ? "pid \(record.pid)" : fallback, record.pid
         )
       }
     }

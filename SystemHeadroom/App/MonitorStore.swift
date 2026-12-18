@@ -22,10 +22,10 @@ final class MonitorStore {
 
   private(set) var topCPUGroups: [AppGroup] = []
   private(set) var topMemoryGroups: [AppGroup] = []
-  /// nil = ports unavailable this tick (sysctl or parse failure);
-  /// [] = genuinely nothing listening. Starts [] so launch shows the
-  /// empty state, not the failure state, before the first sample.
-  private(set) var portGroups: [PortGroup]? = []
+  /// nil before the first sample or when ports are unavailable (sysctl or
+  /// parse failure); `lastUpdated` tells the two apart. [] = genuinely
+  /// nothing listening.
+  private(set) var portGroups: [PortGroup]?
   /// nil when no GPU reported utilization: an unsupported Mac or a
   /// virtual machine. Also nil before the first sample; `lastUpdated`
   /// tells the two apart.
@@ -46,12 +46,30 @@ final class MonitorStore {
   /// Port rows on 80 or 443 offer them as Open and Copy targets.
   private(set) var localHostnames: [String] = []
 
+  static let samplingIntervalRange: ClosedRange<TimeInterval> = 1...3600
+
+  static func clampedSamplingInterval(_ value: TimeInterval) -> TimeInterval {
+    guard value.isFinite, value > 0 else { return 5 }
+    return min(max(value, samplingIntervalRange.lowerBound), samplingIntervalRange.upperBound)
+  }
+
+  @ObservationIgnored private var _samplingInterval: TimeInterval
+
   var samplingInterval: TimeInterval {
-    didSet {
-      defaults.set(samplingInterval, forKey: DefaultsKey.samplingInterval)
+    get {
+      access(keyPath: \.samplingInterval)
+      return _samplingInterval
+    }
+    set {
+      let clamped = Self.clampedSamplingInterval(newValue)
+      guard clamped != _samplingInterval else { return }
+      withMutation(keyPath: \.samplingInterval) {
+        _samplingInterval = clamped
+      }
+      defaults.set(clamped, forKey: DefaultsKey.samplingInterval)
       guard timerTask != nil else { return }
       stop()
-      start()
+      start(resumingAfterPause: false)
     }
   }
 
@@ -142,11 +160,15 @@ final class MonitorStore {
   private let hostnamesReader: () -> [String]?
   private let topListLimit = 10
   private var timerTask: Task<Void, Never>?
+  private var refreshTask: Task<Void, Never>?
+  private var terminationRefreshTask: Task<Void, Never>?
+  private var refreshGeneration: UInt64 = 0
+  private var pauseEpoch: UInt64 = 0
   private var isPopoverOpen = false
   private var alertTracker = CPUAlertTracker()
-  /// Set whenever the sampling loop starts and spent by the next
-  /// sample. The sampler then primes its GPU and disk deltas again
-  /// rather than measure across however long sampling was stopped.
+  /// Set whenever sampling starts after being stopped and cleared once a
+  /// matching tick completes. The sampler then primes its GPU and disk
+  /// deltas again rather than measure across however long sampling was stopped.
   private var resumesAfterPause = true
 
   private var needsBackgroundSampling: Bool {
@@ -167,8 +189,8 @@ final class MonitorStore {
     self.defaults = defaults
     self.alertDelivery = alertDelivery
     self.hostnamesReader = hostnamesReader
-    let storedInterval = defaults.double(forKey: DefaultsKey.samplingInterval)
-    samplingInterval = storedInterval > 0 ? storedInterval : 5
+    _samplingInterval = Self.clampedSamplingInterval(
+      defaults.double(forKey: DefaultsKey.samplingInterval))
     cpuConvention =
       defaults.bool(forKey: DefaultsKey.perCoreConvention) ? .perCore : .machineCapacity
     showsMenuBarText = defaults.bool(forKey: DefaultsKey.showsMenuBarText)
@@ -207,7 +229,7 @@ final class MonitorStore {
     if timerTask == nil {
       start()
     } else {
-      Task { await refreshNow() }
+      Task { [weak self] in await self?.refreshNow() }
     }
   }
 
@@ -217,9 +239,35 @@ final class MonitorStore {
   }
 
   func refreshNow() async {
+    if let inFlight = refreshTask {
+      await inFlight.value
+      return
+    }
+    refreshGeneration &+= 1
+    let generation = refreshGeneration
     let resuming = resumesAfterPause
-    resumesAfterPause = false
-    let tick = await sampler.tick(convention: cpuConvention, resumingAfterPause: resuming)
+    let epoch = pauseEpoch
+    let convention = cpuConvention
+    let task = Task { [weak self] in
+      guard let self else { return }
+      defer {
+        if self.refreshGeneration == generation {
+          self.refreshTask = nil
+        }
+      }
+      let tick = await self.sampler.tick(
+        convention: convention, resumingAfterPause: resuming)
+      guard !Task.isCancelled, self.refreshGeneration == generation else { return }
+      if self.pauseEpoch == epoch {
+        self.resumesAfterPause = false
+      }
+      self.apply(tick: tick)
+    }
+    refreshTask = task
+    await task.value
+  }
+
+  private func apply(tick: MonitorTick) {
     let metadata = Self.currentAppMetadata()
     let groups = GroupingEngine.group(measurements: tick.processes, metadataByPID: metadata)
 
@@ -242,8 +290,8 @@ final class MonitorStore {
     processMemoryMetric = tick.processMemoryMetric
     lastUpdated = Date()
     evaluateAlerts(
-      groups: topCPUGroups, convention: tick.convention,
-      logicalCoreCount: tick.logicalCoreCount, now: Date())
+      groups: groups, convention: tick.convention,
+      logicalCoreCount: tick.logicalCoreCount, now: SuspendingClock.now)
   }
 
   /// True while something on screen has one sample and needs two: CPU
@@ -262,7 +310,10 @@ final class MonitorStore {
   /// produced the groups, not from the preference, which can change
   /// while the sampler is mid-sweep.
   func evaluateAlerts(
-    groups: [AppGroup], convention: CPUConvention, logicalCoreCount: Int, now: Date
+    groups: [AppGroup],
+    convention: CPUConvention,
+    logicalCoreCount: Int,
+    now: SuspendingClock.Instant
   ) {
     guard cpuAlertsEnabled else { return }
     let policy = CPUAlertPolicy(
@@ -270,13 +321,27 @@ final class MonitorStore {
       sustainSeconds: cpuAlertSustainSeconds)
     let candidates = Self.candidates(
       from: groups, convention: convention, logicalCoreCount: logicalCoreCount)
-    for alert in alertTracker.observe(candidates, at: now, policy: policy) {
+    let measuredKeys = Set(candidates.map(\.groupKey))
+    let unmeasuredKeys = Set(
+      groups.compactMap { group -> String? in
+        guard group.cpuPercent == nil else { return nil }
+        let key = Self.alertKey(for: group)
+        return measuredKeys.contains(key) ? nil : key
+      })
+    for alert in alertTracker.observe(
+      candidates, at: now, policy: policy, unmeasuredKeys: unmeasuredKeys)
+    {
       alertDelivery.deliver(alert)
     }
   }
 
+  private static func alertKey(for group: AppGroup) -> String {
+    group.bundleIdentifier ?? "name:\(group.name)"
+  }
+
   /// A group with no CPU reading yet (the priming tick) is not a
-  /// candidate; treating it as zero would end a live episode early.
+  /// candidate; `evaluateAlerts` passes its key as unmeasured so a nil
+  /// sample does not end a live episode early.
   /// The list keys a bundle-less process by pid so two `node` servers
   /// get two rows, but the cooldown is per app as the user sees it, so
   /// a bundle-less process alerts by name. Same-name processes merge at
@@ -288,10 +353,11 @@ final class MonitorStore {
     var order: [String] = []
     var byKey: [String: CPUAlertCandidate] = [:]
     for group in groups {
-      guard let percent = group.cpuPercent else { continue }
+      guard let percent = group.cpuPercent, percent.isFinite else { continue }
       let percentOfCore =
         convention == .machineCapacity ? percent * Double(logicalCoreCount) : percent
-      let key = group.bundleIdentifier ?? "name:\(group.name)"
+      guard percentOfCore.isFinite else { continue }
+      let key = alertKey(for: group)
       if let existing = byKey[key] {
         guard percentOfCore > existing.percentOfCore else { continue }
         byKey[key] = CPUAlertCandidate(
@@ -317,16 +383,33 @@ final class MonitorStore {
 
   private func performTermination(_ action: () -> TerminationOutcome) {
     guard canTerminate else { return }
-    _ = action()
-    Task { [weak self] in
+    let outcome = action()
+    switch outcome {
+    case .requestedAppQuit, .signaled, .processGone, .staleIdentity:
+      break
+    case .appRefused, .signalFailed:
+      return
+    }
+    guard isPopoverOpen || needsBackgroundSampling else { return }
+    terminationRefreshTask?.cancel()
+    terminationRefreshTask = Task { [weak self] in
       try? await Task.sleep(for: .seconds(1))
-      await self?.refreshNow()
+      guard !Task.isCancelled else { return }
+      await self?.refreshIfActive()
     }
   }
 
-  private func start() {
+  private func refreshIfActive() async {
+    guard isPopoverOpen || needsBackgroundSampling else { return }
+    await refreshNow()
+  }
+
+  private func start(resumingAfterPause: Bool = true) {
     guard timerTask == nil else { return }
-    resumesAfterPause = true
+    if resumingAfterPause {
+      pauseEpoch &+= 1
+      self.resumesAfterPause = true
+    }
     timerTask = Task { [weak self] in
       // The first tick after a start only primes a baseline (every
       // delta needs two samples): CPU on launch, and the GPU and disk
@@ -335,24 +418,34 @@ final class MonitorStore {
       // later. Once only: if a reading ever failed outright, this must
       // not tighten the loop to 1s forever.
       var usedQuickFollowUp = false
-      while let self, !Task.isCancelled {
-        await self.refreshNow()
-        guard !Task.isCancelled else { return }
-        let delay: TimeInterval
-        if !usedQuickFollowUp, self.awaitsSecondSample {
-          usedQuickFollowUp = true
-          delay = min(1, self.samplingInterval)
-        } else {
-          delay = self.samplingInterval
-        }
+      while !Task.isCancelled {
+        // Keep `self` weak across `Task.sleep` so a dropped store can deinit.
+        guard let (delay, used) = await self?.runTimerStep(usedQuickFollowUp: usedQuickFollowUp),
+          !Task.isCancelled
+        else { return }
+        usedQuickFollowUp = used
         try? await Task.sleep(for: .seconds(delay))
       }
     }
   }
 
+  private func runTimerStep(usedQuickFollowUp: Bool) async -> (TimeInterval, Bool)? {
+    await refreshNow()
+    guard !Task.isCancelled else { return nil }
+    if !usedQuickFollowUp, awaitsSecondSample {
+      return (min(1, samplingInterval), true)
+    }
+    return (samplingInterval, usedQuickFollowUp)
+  }
+
   private func stop() {
     timerTask?.cancel()
     timerTask = nil
+    refreshTask?.cancel()
+    refreshTask = nil
+    terminationRefreshTask?.cancel()
+    terminationRefreshTask = nil
+    refreshGeneration &+= 1
   }
 
   /// Sampling stays alive while anything needs it: the open popover, the
@@ -387,47 +480,49 @@ final class MonitorStore {
   }
 }
 
-extension MonitorStore {
-  /// Same-file access to the private(set) properties above, used only to
-  /// build fixture stores for SwiftUI previews.
-  static func preview(
-    cpuGroups: [AppGroup],
-    memoryGroups: [AppGroup],
-    summary: SystemSummary,
-    usesPorcelainAppearance: Bool = true,
-    canTerminate: Bool = false,
-    portGroups: [PortGroup]? = [],
-    gpu: GPUSample? = nil,
-    gpuApps: [GPUAppUsage]? = [],
-    volumes: [VolumeSnapshot] = [],
-    diskActivity: [String: DiskActivity] = [:],
-    driveHealth: [DriveHealth] = []
-  ) -> MonitorStore {
-    let suiteName = "com.vinnycarpenter.SystemHeadroom.preview"
-    guard let defaults = UserDefaults(suiteName: suiteName) else {
-      preconditionFailure("Could not create preview defaults")
+#if DEBUG
+  extension MonitorStore {
+    /// Same-file access to the private(set) properties above, used only to
+    /// build fixture stores for SwiftUI previews and debug tests.
+    static func preview(
+      cpuGroups: [AppGroup],
+      memoryGroups: [AppGroup],
+      summary: SystemSummary,
+      usesPorcelainAppearance: Bool = true,
+      canTerminate: Bool = false,
+      portGroups: [PortGroup]? = [],
+      gpu: GPUSample? = nil,
+      gpuApps: [GPUAppUsage]? = [],
+      volumes: [VolumeSnapshot] = [],
+      diskActivity: [String: DiskActivity] = [:],
+      driveHealth: [DriveHealth] = []
+    ) -> MonitorStore {
+      let suiteName = "com.vinnycarpenter.SystemHeadroom.preview"
+      guard let defaults = UserDefaults(suiteName: suiteName) else {
+        preconditionFailure("Could not create preview defaults")
+      }
+      defaults.removePersistentDomain(forName: suiteName)
+      let store = MonitorStore(
+        defaults: defaults,
+        capability: canTerminate ? .available : .sandboxed,
+        terminator: ProcessTerminator(
+          runningApplication: { _ in nil },
+          currentStartIdentity: { _ in nil },
+          sendSignal: { _, _ in 0 }),
+        alertDelivery: NoOpAlertDelivery())
+      store.topCPUGroups = cpuGroups
+      store.topMemoryGroups = memoryGroups
+      store.portGroups = portGroups
+      store.gpu = gpu
+      store.topGPUApps = gpuApps
+      store.volumes = volumes
+      store.diskActivity = diskActivity
+      store.driveHealth = driveHealth
+      store.systemSummary = summary
+      store.processMemoryMetric = canTerminate ? .physicalFootprint : .residentSize
+      store.lastUpdated = Date()
+      store.usesPorcelainAppearance = usesPorcelainAppearance
+      return store
     }
-    defaults.removePersistentDomain(forName: suiteName)
-    let store = MonitorStore(
-      defaults: defaults,
-      capability: canTerminate ? .available : .sandboxed,
-      terminator: ProcessTerminator(
-        runningApplication: { _ in nil },
-        currentStartIdentity: { _ in nil },
-        sendSignal: { _, _ in 0 }),
-      alertDelivery: NoOpAlertDelivery())
-    store.topCPUGroups = cpuGroups
-    store.topMemoryGroups = memoryGroups
-    store.portGroups = portGroups
-    store.gpu = gpu
-    store.topGPUApps = gpuApps
-    store.volumes = volumes
-    store.diskActivity = diskActivity
-    store.driveHealth = driveHealth
-    store.systemSummary = summary
-    store.processMemoryMetric = canTerminate ? .physicalFootprint : .residentSize
-    store.lastUpdated = Date()
-    store.usesPorcelainAppearance = usesPorcelainAppearance
-    return store
   }
-}
+#endif

@@ -29,6 +29,38 @@ struct HostsFileTests {
     let contents = "127.0.0.1 localhost\n255.255.255.255 broadcasthost\n::1 localhost\n"
     #expect(HostsFile.loopbackNames(in: contents).isEmpty)
   }
+
+  @Test("Commented-out loopback entries are ignored regardless of leading whitespace")
+  func commentedLoopbackLinesIgnored() {
+    let contents = """
+      # 127.0.0.1 commented.local
+      #127.0.0.1 tight.local
+      # ::1 v6comment.local
+         # 127.0.0.1 indented.local
+      127.0.0.1 active.local
+      """
+    #expect(HostsFile.loopbackNames(in: contents) == ["active.local"])
+  }
+
+  @Test("Hostnames are case-folded when filtering stock entries and deduplicating")
+  func caseFoldsNames() {
+    let contents = """
+      127.0.0.1 LOCALHOST Localhost.Localdomain BROADCASTHOST
+      127.0.0.1 Dev.Local
+      ::1 dev.local
+      """
+    #expect(HostsFile.loopbackNames(in: contents) == ["dev.local"])
+  }
+
+  @Test("Invalid UTF-8 lines or comments do not discard valid entries")
+  func skipsInvalidUTF8Lines() {
+    var data = Data("127.0.0.1 first.local # ".utf8)
+    data.append(contentsOf: [0xFF, 0xFE])
+    data.append(Data("\n127.0.0.1 bad".utf8))
+    data.append(contentsOf: [0xFF])
+    data.append(Data(".local\n127.0.0.1 second.local\n".utf8))
+    #expect(HostsFile.loopbackNames(in: data) == ["first.local", "second.local"])
+  }
 }
 
 /// Live read inside the sandboxed TEST_HOST: proves the App Sandbox lets

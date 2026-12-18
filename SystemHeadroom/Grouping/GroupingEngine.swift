@@ -8,23 +8,30 @@
 /// 3. Strip a " Helper" suffix and match a currently running app by name.
 /// 4. Stand alone as a single-process group.
 enum GroupingEngine {
+  private static let maxCommandBytes = 16
+
   static func group(
     measurements: [ProcessMeasurement],
     metadataByPID: [Int32: AppMetadata]
   ) -> [AppGroup] {
+    var seenPIDs: Set<Int32> = []
+    let uniqueMeasurements = measurements.filter { seenPIDs.insert($0.snapshot.pid).inserted }
     let snapshotsByPID = Dictionary(
-      uniqueKeysWithValues: measurements.map { ($0.snapshot.pid, $0.snapshot) }
+      uniqueMeasurements.map { ($0.snapshot.pid, $0.snapshot) },
+      uniquingKeysWith: { first, _ in first }
     )
+    let sortedMetadata = metadataByPID.values.sorted { $0.pid < $1.pid }
 
     var childrenByGroupKey: [String: [ProcessMeasurement]] = [:]
     var identityByGroupKey: [String: (name: String, bundleIdentifier: String?, pid: Int32)] = [:]
     var groupOrder: [String] = []
 
-    for measurement in measurements {
+    for measurement in uniqueMeasurements {
       let identity = resolveIdentity(
         for: measurement.snapshot,
         snapshotsByPID: snapshotsByPID,
-        metadataByPID: metadataByPID
+        metadataByPID: metadataByPID,
+        sortedMetadata: sortedMetadata
       )
       if childrenByGroupKey[identity.key] == nil {
         groupOrder.append(identity.key)
@@ -36,12 +43,41 @@ enum GroupingEngine {
     return groupOrder.compactMap { key -> AppGroup? in
       guard
         let identity = identityByGroupKey[key],
-        let children = childrenByGroupKey[key]
+        let children = childrenByGroupKey[key],
+        !children.isEmpty
       else {
         return nil
       }
       let sortedChildren = children.sorted { lhs, rhs in
         (lhs.cpuPercent ?? -1) > (rhs.cpuPercent ?? -1)
+      }
+      let childPIDs = Set(sortedChildren.map(\.snapshot.pid))
+      let matchingAppPIDs: [Int32]
+      if let bundleID = identity.bundleIdentifier {
+        matchingAppPIDs = sortedChildren
+          .map(\.snapshot.pid)
+          .filter { metadataByPID[$0]?.bundleIdentifier == bundleID }
+          .sorted()
+      } else {
+        matchingAppPIDs = []
+      }
+      // Keep representativePID inside `children` so ProcessTerminator always
+      // has a captured startIdentity to revalidate before terminating.
+      let representativePID: Int32
+      if let firstAppPID = matchingAppPIDs.first {
+        representativePID = firstAppPID
+      } else if childPIDs.contains(identity.pid) {
+        representativePID = identity.pid
+      } else {
+        representativePID = sortedChildren[0].snapshot.pid
+      }
+      let terminationTargetPIDs: [Int32]
+      if matchingAppPIDs.count > 1 {
+        terminationTargetPIDs = matchingAppPIDs
+      } else if identity.bundleIdentifier == nil, key.hasPrefix("name:"), sortedChildren.count > 1 {
+        terminationTargetPIDs = sortedChildren.map(\.snapshot.pid).sorted()
+      } else {
+        terminationTargetPIDs = []
       }
       let cpuPercent = summedCPUPercent(of: sortedChildren)
       let memoryBytes = sortedChildren.reduce(UInt64(0)) { $0 + $1.snapshot.memoryBytes }
@@ -50,10 +86,11 @@ enum GroupingEngine {
         groupKey: key,
         name: identity.name,
         bundleIdentifier: identity.bundleIdentifier,
-        representativePID: identity.pid,
+        representativePID: representativePID,
         cpuPercent: cpuPercent,
         memoryBytes: memoryBytes,
-        children: sortedChildren
+        children: sortedChildren,
+        terminationTargetPIDs: terminationTargetPIDs
       )
     }
   }
@@ -89,7 +126,8 @@ enum GroupingEngine {
   private static func resolveIdentity(
     for snapshot: ProcessSnapshot,
     snapshotsByPID: [Int32: ProcessSnapshot],
-    metadataByPID: [Int32: AppMetadata]
+    metadataByPID: [Int32: AppMetadata],
+    sortedMetadata: [AppMetadata]
   ) -> (key: String, name: String, bundleIdentifier: String?, pid: Int32) {
     if let metadata = metadataByPID[snapshot.pid] {
       return (groupKey(for: metadata), metadata.name, metadata.bundleIdentifier, metadata.pid)
@@ -103,10 +141,16 @@ enum GroupingEngine {
     }
 
     if let strippedName = strippingHelperSuffix(snapshot.name) {
-      if let match = metadataByPID.values.first(where: { $0.name == strippedName }) {
+      if let match = sortedMetadata.first(where: { $0.name == strippedName }) {
         return (groupKey(for: match), match.name, match.bundleIdentifier, match.pid)
       }
       return ("name:\(strippedName)", strippedName, nil, snapshot.pid)
+    }
+
+    if let match = sortedMetadata.first(where: {
+      matchesTruncatedHelper(commandName: snapshot.name, appName: $0.name)
+    }) {
+      return (groupKey(for: match), match.name, match.bundleIdentifier, match.pid)
     }
 
     return ("pid:\(snapshot.pid)", snapshot.name, nil, snapshot.pid)
@@ -137,6 +181,25 @@ enum GroupingEngine {
 
   private static func strippingHelperSuffix(_ name: String) -> String? {
     guard let range = name.range(of: " Helper") else { return nil }
-    return String(name[..<range.lowerBound])
+    // Require end-of-string or a non-alphanumeric boundary (such as " (" in
+    // "Safari Helper (Renderer)") so names like "My HelperApp" are not split.
+    if range.upperBound < name.endIndex {
+      let next = name[range.upperBound]
+      guard !next.isLetter, !next.isNumber else { return nil }
+    }
+    let prefix = name[..<range.lowerBound]
+    guard !prefix.isEmpty else { return nil }
+    return String(prefix)
+  }
+
+  /// Matches an orphaned helper whose `" Helper"` suffix was clipped by
+  /// `kinfo_proc.p_comm`'s 16-byte limit (for example, `"Google Chrome He"`
+  /// or `"Visual Studio Co"`).
+  private static func matchesTruncatedHelper(commandName: String, appName: String) -> Bool {
+    guard commandName.utf8.count >= maxCommandBytes, !appName.isEmpty else { return false }
+    let helper = "\(appName) Helper"
+    guard helper.utf8.count > maxCommandBytes else { return false }
+    let truncated = String(decoding: helper.utf8.prefix(maxCommandBytes), as: UTF8.self)
+    return commandName == truncated
   }
 }

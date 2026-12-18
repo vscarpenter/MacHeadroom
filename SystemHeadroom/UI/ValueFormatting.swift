@@ -5,12 +5,14 @@ enum ValueFormatting {
   /// current Apple Silicon, so whole-number rounding rendered nearly every
   /// row as "0%". Keep one decimal below 10 so light usage stays legible.
   static func percent(_ value: Double?) -> String {
-    guard let value else { return "—" }
-    let tenths = (value * 10).rounded() / 10
+    guard let value, value.isFinite else { return "—" }
+    let clamped = value > 0 ? value : 0
+    let tenths = (clamped * 10).rounded() / 10
     if tenths < 10 {
       return String(format: "%.1f%%", tenths)
     }
-    return "\(Int(value.rounded()))%"
+    guard let whole = Int(exactly: clamped.rounded()) else { return "—" }
+    return "\(whole)%"
   }
 
   static func bytes(_ value: UInt64) -> String {
@@ -48,12 +50,14 @@ enum ValueFormatting {
   /// Decimal megabytes, one decimal below 10 so a quiet disk still
   /// shows movement.
   static func megabytesPerSecond(_ bytesPerSecond: Double) -> String {
+    guard bytesPerSecond.isFinite else { return "—" }
     let megabytes = max(bytesPerSecond, 0) / 1_000_000
     let tenths = (megabytes * 10).rounded() / 10
     if tenths < 10 {
-      return String(format: "%.1f", tenths)
+      return String(format: "%.1f", tenths == 0 ? 0 : tenths)
     }
-    return "\(Int(megabytes.rounded()))"
+    guard let whole = Int(exactly: megabytes.rounded()) else { return "—" }
+    return "\(whole)"
   }
 
   static func throughput(_ activity: DiskActivity?) -> String {
@@ -82,7 +86,9 @@ enum ValueFormatting {
 
   static func updatedAgo(since date: Date?, now: Date) -> String {
     guard let date else { return "Updating…" }
-    let seconds = max(0, Int(now.timeIntervalSince(date).rounded()))
+    let elapsed = now.timeIntervalSince(date)
+    guard elapsed.isFinite else { return "Updating…" }
+    let seconds = Int(exactly: max(0, elapsed.rounded())) ?? .max
     return seconds < 1 ? "Updated just now" : "Updated \(seconds)s ago"
   }
 }

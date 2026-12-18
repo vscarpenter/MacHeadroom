@@ -83,7 +83,31 @@ struct ProcessTerminator {
   }
 
   private func decide(group: AppGroup, force: Bool) -> TerminationOutcome {
-    let pid = group.representativePID
+    let targets = group.terminationTargetPIDs.isEmpty
+      ? [group.representativePID]
+      : group.terminationTargetPIDs
+    var firstFailure: TerminationOutcome?
+    var succeededOutcome: TerminationOutcome?
+    for pid in targets {
+      let outcome = terminatePID(pid, in: group, force: force)
+      switch outcome {
+      case .requestedAppQuit, .signaled:
+        succeededOutcome = succeededOutcome ?? outcome
+      case .appRefused, .signalFailed, .staleIdentity:
+        firstFailure = firstFailure ?? outcome
+      case .processGone:
+        break
+      }
+    }
+    return succeededOutcome ?? firstFailure ?? .processGone
+  }
+
+  private func terminatePID(
+    _ pid: Int32, in group: AppGroup, force: Bool
+  ) -> TerminationOutcome {
+    // Defense-in-depth: kill(0, ...) targets the process group and
+    // kill(-1, ...) targets every process owned by the user.
+    guard pid > 0 else { return .processGone }
     // Defensive: representativePID always names one of group.children by
     // construction (GroupingEngine invariant). A miss here fails safe as
     // .processGone; it would only mislabel the log, never mis-terminate.

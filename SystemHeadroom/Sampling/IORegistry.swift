@@ -79,12 +79,51 @@ enum IORegistry {
     return nil
   }
 
+  /// Returns the `BSD Name` of the nearest `IOMedia` descendant with
+  /// `Whole == true` (such as `"disk0"`), falling back to the first
+  /// descendant `BSD Name` when no whole-media marker is present.
+  static func wholeDiskBSDName(from entry: io_registry_entry_t) -> String? {
+    var iterator: io_iterator_t = 0
+    if IORegistryEntryCreateIterator(
+      entry, kIOServicePlane, IOOptionBits(kIORegistryIterateRecursively), &iterator
+    ) == KERN_SUCCESS {
+      defer { IOObjectRelease(iterator) }
+      var found: String?
+      drain(iterator) { child in
+        guard found == nil,
+          IOObjectConformsTo(child, "IOMedia") != 0,
+          let whole = property("Whole", of: child) as? Bool, whole,
+          let name = property("BSD Name", of: child) as? String, !name.isEmpty
+        else { return }
+        found = name
+      }
+      if let found { return found }
+    }
+    return searchChildren("BSD Name", from: entry) as? String
+  }
+
+  /// Collects objects before invoking `body`, resetting the iterator if the
+  /// registry mutates mid-walk so callers never see duplicate or partial sets.
   private static func drain(_ iterator: io_iterator_t, _ body: (io_object_t) -> Void) {
-    while true {
-      let object = IOIteratorNext(iterator)
-      guard object != 0 else { return }
+    var objects: [io_object_t] = []
+    defer {
+      for object in objects { IOObjectRelease(object) }
+    }
+    for _ in 0..<4 {
+      while true {
+        let object = IOIteratorNext(iterator)
+        guard object != 0 else { break }
+        objects.append(object)
+      }
+      if IOIteratorIsValid(iterator) != 0 {
+        break
+      }
+      for object in objects { IOObjectRelease(object) }
+      objects.removeAll(keepingCapacity: true)
+      IOIteratorReset(iterator)
+    }
+    for object in objects {
       body(object)
-      IOObjectRelease(object)
     }
   }
 }

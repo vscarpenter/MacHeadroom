@@ -56,7 +56,7 @@ struct PorcelainPopoverView: View {
     case .drives:
       DrivesPresentation.headroomPercent(store.volumes)
     case .ports:
-      store.portGroups.map { $0.reduce(0) { $0 + $1.ports.count } }
+      hasSampled ? store.portGroups.map { $0.reduce(0) { $0 + $1.ports.count } } : nil
     }
   }
 
@@ -67,24 +67,48 @@ struct PorcelainPopoverView: View {
   private var headlineAccessibilityLabel: String {
     switch selectedTab {
     case .cpu, .memory, .gpu:
-      return headlineNumber.map { "\($0) percent \(selectedTab.rawValue) headroom" }
-        ?? "\(selectedTab.rawValue) headroom unavailable"
+      if let value = headlineNumber {
+        return "\(value) percent \(selectedTab.rawValue) headroom"
+      }
+      if !hasSampled {
+        return "\(selectedTab.rawValue) headroom, \(HardwarePaneState.waitingDetail)"
+      }
+      if selectedTab == .cpu {
+        return "CPU headroom, measuring"
+      }
+      return "\(selectedTab.rawValue) headroom unavailable"
     case .drives:
-      return headlineNumber.map { "\($0) percent drive headroom" }
-        ?? "Drive headroom unavailable"
+      if let value = headlineNumber {
+        return "\(value) percent drive headroom"
+      }
+      return hasSampled
+        ? "Drive headroom unavailable"
+        : "Drive headroom, \(HardwarePaneState.waitingDetail)"
     case .ports:
-      return headlineNumber.map { "\($0) listening ports" } ?? "Ports unavailable"
+      if let value = headlineNumber {
+        let word = value == 1 ? "port" : "ports"
+        return "\(value) listening \(word)"
+      }
+      return hasSampled
+        ? "Ports unavailable"
+        : "Ports, \(HardwarePaneState.waitingDetail)"
     }
   }
 
   private var usageDetail: String {
     switch selectedTab {
     case .cpu:
+      guard hasSampled else { return HardwarePaneState.waitingDetail }
       let cpu = ValueFormatting.percent(store.systemSummary.cpuPercent)
+      guard store.systemSummary.memoryTotalBytes > 0 else { return "\(cpu) in use" }
       return "\(cpu) in use · "
         + "\(ValueFormatting.bytes(store.systemSummary.memoryUsedBytes)) of "
         + ValueFormatting.bytes(store.systemSummary.memoryTotalBytes)
     case .memory:
+      guard hasSampled else { return HardwarePaneState.waitingDetail }
+      guard store.systemSummary.memoryTotalBytes > 0 else {
+        return "Memory statistics unavailable"
+      }
       return "\(ValueFormatting.bytes(store.systemSummary.memoryUsedBytes)) in use · "
         + "\(ValueFormatting.bytes(store.systemSummary.memoryTotalBytes)) total"
     case .gpu:
@@ -92,6 +116,7 @@ struct PorcelainPopoverView: View {
     case .drives:
       return DrivesPresentation.usageDetail(store.volumes, hasSampled: hasSampled)
     case .ports:
+      guard hasSampled else { return HardwarePaneState.waitingDetail }
       guard let rows = store.portGroups else { return "Ports unavailable" }
       let processWord = rows.count == 1 ? "process" : "processes"
       return "\(rows.count) \(processWord) listening"
@@ -212,7 +237,9 @@ struct PorcelainPopoverView: View {
 
   @ViewBuilder
   private var portRows: some View {
-    if let rows = store.portGroups {
+    if !hasSampled {
+      waitingState
+    } else if let rows = store.portGroups {
       if rows.isEmpty {
         emptyState(
           icon: "app.connected.to.app.below.fill", title: "No listening ports",

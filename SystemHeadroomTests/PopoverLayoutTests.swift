@@ -286,11 +286,13 @@ struct PopoverLayoutTests {
       alertDelivery: NoOpAlertDelivery())
     waiting.usesPorcelainAppearance = usesPorcelain
     #expect(waiting.lastUpdated == nil)
+    #expect(waiting.portGroups == nil)
 
     let reference = size(
       PreviewFixtures.makeStore(usesPorcelainAppearance: usesPorcelain), .cpu)
-    #expect(size(waiting, .gpu) == reference)
-    #expect(size(waiting, .drives) == reference)
+    for tab in PopoverTab.allCases {
+      #expect(size(waiting, tab) == reference, "\(tab.rawValue)")
+    }
   }
 
   @Test("Quit capability does not change the GPU pane's size", arguments: [true, false])

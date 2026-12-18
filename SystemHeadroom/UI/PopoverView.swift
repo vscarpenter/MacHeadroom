@@ -59,12 +59,21 @@ struct PopoverView: View {
       .labelsHidden()
 
       HStack {
-        Text("\(ValueFormatting.percent(store.systemSummary.cpuPercent)) CPU")
-        Spacer()
-        Text(
-          "\(ValueFormatting.bytes(store.systemSummary.memoryUsedBytes)) of "
-            + ValueFormatting.bytes(store.systemSummary.memoryTotalBytes)
-        )
+        if store.lastUpdated == nil {
+          Text(HardwarePaneState.waitingDetail)
+          Spacer()
+        } else {
+          Text("\(ValueFormatting.percent(store.systemSummary.cpuPercent)) CPU")
+          Spacer()
+          if store.systemSummary.memoryTotalBytes > 0 {
+            Text(
+              "\(ValueFormatting.bytes(store.systemSummary.memoryUsedBytes)) of "
+                + ValueFormatting.bytes(store.systemSummary.memoryTotalBytes)
+            )
+          } else {
+            Text("Memory unavailable")
+          }
+        }
       }
       .font(.caption)
       .foregroundStyle(.secondary)

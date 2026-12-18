@@ -57,6 +57,15 @@ struct AppIdentityTests {
       Bundle.main.object(forInfoDictionaryKey: "ITSAppUsesNonExemptEncryption") as? Bool)
     #expect(usesNonExemptEncryption == false)
   }
+
+  @Test("Sandbox status fails closed on error and when the entitlement is true")
+  func sandboxStatusFailsClosed() {
+    #expect(AppSandboxStatus.status(forEntitlementValue: true) == .enabled)
+    #expect(AppSandboxStatus.status(forEntitlementValue: false) == .disabled)
+    #expect(AppSandboxStatus.status(forEntitlementValue: nil) == .disabled)
+    #expect(AppSandboxStatus.status(forEntitlementValue: false, hasError: true) == .enabled)
+    #expect(AppSandboxStatus.status(forEntitlementValue: nil, hasError: true) == .enabled)
+  }
 }
 
 @Suite("Updater gating")

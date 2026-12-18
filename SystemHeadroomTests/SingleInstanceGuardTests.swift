@@ -36,4 +36,22 @@ struct SingleInstanceGuardTests {
       newer.deactivate()
     }
   }
+
+  @Test("Simultaneous launches break ties strictly so the newer timestamp survives")
+  func simultaneousTimestampTieBreak() {
+    let earlier = SingleInstanceGuard.makeIdentifier(timestampNanoseconds: 1_000, token: "ZZZ")
+    let later = SingleInstanceGuard.makeIdentifier(timestampNanoseconds: 2_000, token: "AAA")
+    #expect(SingleInstanceGuard.shouldYield(ownIdentifier: earlier, senderIdentifier: later))
+    #expect(!SingleInstanceGuard.shouldYield(ownIdentifier: later, senderIdentifier: earlier))
+    #expect(!SingleInstanceGuard.shouldYield(ownIdentifier: earlier, senderIdentifier: earlier))
+  }
+
+  @Test("Identical launch timestamps break ties deterministically by token so one survives")
+  func equalTimestampTieBreak() {
+    let first = SingleInstanceGuard.makeIdentifier(timestampNanoseconds: 5_000, token: "AAA")
+    let second = SingleInstanceGuard.makeIdentifier(timestampNanoseconds: 5_000, token: "BBB")
+    let firstYields = SingleInstanceGuard.shouldYield(ownIdentifier: first, senderIdentifier: second)
+    let secondYields = SingleInstanceGuard.shouldYield(ownIdentifier: second, senderIdentifier: first)
+    #expect(firstYields != secondYields)
+  }
 }

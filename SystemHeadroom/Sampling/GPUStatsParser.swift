@@ -78,7 +78,7 @@ enum GPUStatsParser {
 
     return GPUReading(
       model: text(accelerator["model"]),
-      coreCount: (accelerator["gpu-core-count"] as? NSNumber)?.intValue,
+      coreCount: nonNegativeInt(accelerator["gpu-core-count"]),
       deviceUtilizationPercent: deviceUtilization,
       rendererUtilizationPercent: double(statistics["Renderer Utilization %"]),
       tilerUtilizationPercent: double(statistics["Tiler Utilization %"]),
@@ -102,13 +102,44 @@ enum GPUStatsParser {
     return (pid, name)
   }
 
+  private static func number(_ value: Any?) -> NSNumber? {
+    guard let number = value as? NSNumber,
+      CFGetTypeID(number) != CFBooleanGetTypeID()
+    else { return nil }
+    return number
+  }
+
   private static func double(_ value: Any?) -> Double? {
-    (value as? NSNumber)?.doubleValue
+    guard let raw = number(value)?.doubleValue, raw.isFinite else { return nil }
+    return raw
+  }
+
+  private static func isFloatingPoint(_ num: NSNumber) -> Bool {
+    let typeChar = num.objCType.pointee
+    return typeChar == CChar(UInt8(ascii: "f")) || typeChar == CChar(UInt8(ascii: "d"))
+  }
+
+  private static func nonNegativeInt(_ value: Any?) -> Int? {
+    guard let num = number(value) else { return nil }
+    if isFloatingPoint(num) {
+      let raw = num.doubleValue
+      guard raw.isFinite, raw >= 0, let exact = Int(exactly: raw) else { return nil }
+      return exact
+    }
+    let raw = num.doubleValue
+    guard raw >= 0 else { return nil }
+    let intVal = num.intValue
+    return intVal >= 0 ? intVal : nil
   }
 
   private static func unsigned(_ value: Any?) -> UInt64? {
-    guard let number = value as? NSNumber, number.doubleValue >= 0 else { return nil }
-    return number.uint64Value
+    guard let num = number(value) else { return nil }
+    let raw = num.doubleValue
+    guard raw.isFinite, raw >= 0 else { return nil }
+    if isFloatingPoint(num) {
+      guard raw < 0x1p64 else { return nil }
+    }
+    return num.uint64Value
   }
 
   /// Apple silicon stores the model as a string; Intel-era drivers

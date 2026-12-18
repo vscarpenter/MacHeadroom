@@ -64,15 +64,16 @@ private struct PortRowMenuItems: View {
       openButtons
       copyButtons
     }
-    if let webPort = PortRowActions.preferredWebPort(in: group.ports),
-      !store.localHostnames.isEmpty
-    {
-      if flattened {
-        aliasOpenButtons(for: webPort)
-        aliasCopyButtons(for: webPort)
-      } else {
-        Menu("Open as") { aliasOpenButtons(for: webPort) }
-        Menu("Copy as") { aliasCopyButtons(for: webPort) }
+    if let webPort = PortRowActions.preferredWebPort(in: group.ports) {
+      let urls = aliasURLs(for: webPort)
+      if !urls.isEmpty {
+        if flattened {
+          aliasOpenButtons(for: urls)
+          aliasCopyButtons(for: urls)
+        } else {
+          Menu("Open as") { aliasOpenButtons(for: urls) }
+          Menu("Copy as") { aliasCopyButtons(for: urls) }
+        }
       }
     }
   }
@@ -99,14 +100,14 @@ private struct PortRowMenuItems: View {
     store.localHostnames.compactMap { PortRowActions.url(for: port, host: $0) }
   }
 
-  private func aliasOpenButtons(for port: ListeningPort) -> some View {
-    ForEach(aliasURLs(for: port), id: \.self) { url in
+  private func aliasOpenButtons(for urls: [URL]) -> some View {
+    ForEach(urls, id: \.self) { url in
       Button("Open \(url.absoluteString)") { handler.open(url) }
     }
   }
 
-  private func aliasCopyButtons(for port: ListeningPort) -> some View {
-    ForEach(aliasURLs(for: port), id: \.self) { url in
+  private func aliasCopyButtons(for urls: [URL]) -> some View {
+    ForEach(urls, id: \.self) { url in
       Button("Copy \(url.absoluteString)") { handler.copy(url.absoluteString) }
     }
   }

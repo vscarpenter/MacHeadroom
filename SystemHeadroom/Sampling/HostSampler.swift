@@ -53,6 +53,13 @@ struct HostSwapSnapshot: Sendable, Equatable {
 }
 
 enum HostSampler {
+  /// Unlike `mach_task_self_`, `mach_host_self()` creates a send-right user
+  /// reference on every call. Cache a single send right for the lifetime of the
+  /// process (the host name port is boot-constant) so long-running sessions
+  /// never leak urefs and never touch the non-concurrency-safe `mach_task_self_`
+  /// global under Swift 6.
+  private static let hostPort: mach_port_t = mach_host_self()
+
   static func sampleCPUTicks() -> HostCPUTicks? {
     var cpuLoad = host_cpu_load_info_data_t()
     var count = mach_msg_type_number_t(
@@ -60,7 +67,7 @@ enum HostSampler {
     )
     let result = withUnsafeMutablePointer(to: &cpuLoad) { pointer -> kern_return_t in
       pointer.withMemoryRebound(to: integer_t.self, capacity: Int(count)) { intPointer in
-        host_statistics(mach_host_self(), HOST_CPU_LOAD_INFO, intPointer, &count)
+        host_statistics(hostPort, HOST_CPU_LOAD_INFO, intPointer, &count)
       }
     }
     guard result == KERN_SUCCESS else { return nil }
@@ -77,15 +84,18 @@ enum HostSampler {
     var count = mach_msg_type_number_t(
       MemoryLayout<vm_statistics64_data_t>.size / MemoryLayout<integer_t>.size
     )
-    let result = withUnsafeMutablePointer(to: &stats) { pointer -> kern_return_t in
+    let statsResult = withUnsafeMutablePointer(to: &stats) { pointer -> kern_return_t in
       pointer.withMemoryRebound(to: integer_t.self, capacity: Int(count)) { intPointer in
-        host_statistics64(mach_host_self(), HOST_VM_INFO64, intPointer, &count)
+        host_statistics64(hostPort, HOST_VM_INFO64, intPointer, &count)
       }
     }
-    guard result == KERN_SUCCESS else { return nil }
-
     var pageSize: vm_size_t = 0
-    host_page_size(mach_host_self(), &pageSize)
+    guard statsResult == KERN_SUCCESS,
+      host_page_size(hostPort, &pageSize) == KERN_SUCCESS,
+      pageSize > 0
+    else {
+      return nil
+    }
 
     var totalBytes: UInt64 = 0
     var size = MemoryLayout<UInt64>.size

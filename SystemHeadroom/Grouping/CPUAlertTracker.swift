@@ -29,7 +29,10 @@ struct CPUAlert: Sendable, Equatable {
   let policy: CPUAlertPolicy
 
   var title: String {
-    "\(name) at \(Int(percentOfCore.rounded()))% CPU"
+    guard percentOfCore.isFinite, let whole = Int(exactly: percentOfCore.rounded()) else {
+      return "\(name) CPU alert"
+    }
+    return "\(name) at \(whole)% CPU"
   }
 
   var body: String {
@@ -41,37 +44,57 @@ struct CPUAlert: Sendable, Equatable {
 /// Pure decision behind the notification: one alert per episode, and a
 /// cooldown per app after each alert. An episode starts when an app's
 /// per-core percent reaches the threshold and ends when it drops below
-/// or leaves the list. No clock of its own: `now` comes in, so tests
-/// drive time.
+/// or leaves the list. Uses `SuspendingClock.Instant` (monotonic, paused
+/// during sleep) passed in by the caller so sleep/wake and wall-clock jumps
+/// cannot manufacture false sustained alerts and tests can drive time.
 struct CPUAlertTracker: Sendable {
-  private var episodeStarts: [String: Date] = [:]
+  private var episodeStarts: [String: SuspendingClock.Instant] = [:]
+  private var episodeThresholds: [String: Int] = [:]
   private var notifiedEpisodes: Set<String> = []
-  private var lastNotified: [String: Date] = [:]
+  private var lastNotified: [String: SuspendingClock.Instant] = [:]
 
   init() {}
 
+  var trackedCooldownCount: Int { lastNotified.count }
+
   mutating func observe(
-    _ candidates: [CPUAlertCandidate], at now: Date, policy: CPUAlertPolicy
+    _ candidates: [CPUAlertCandidate],
+    at now: SuspendingClock.Instant,
+    policy: CPUAlertPolicy,
+    unmeasuredKeys: Set<String> = []
   ) -> [CPUAlert] {
+    let cooldown = Duration.seconds(policy.cooldownSeconds)
+    lastNotified = lastNotified.filter { _, notifiedAt in
+      notifiedAt.duration(to: now) < cooldown
+    }
+
     let present = Set(candidates.map(\.groupKey))
-    for key in episodeStarts.keys.filter({ !present.contains($0) }) {
+    for key in episodeStarts.keys.filter({ !present.contains($0) && !unmeasuredKeys.contains($0) }) {
       endEpisode(key)
     }
 
+    let sustain = Duration.seconds(policy.sustainSeconds)
     var alerts: [CPUAlert] = []
     for candidate in candidates {
       let key = candidate.groupKey
-      guard candidate.percentOfCore >= Double(policy.thresholdPercentOfCore) else {
+      guard candidate.percentOfCore.isFinite,
+        candidate.percentOfCore >= Double(policy.thresholdPercentOfCore)
+      else {
         endEpisode(key)
         continue
       }
+      if let previousThreshold = episodeThresholds[key],
+        policy.thresholdPercentOfCore > previousThreshold
+      {
+        episodeStarts[key] = now
+        notifiedEpisodes.remove(key)
+      }
+      episodeThresholds[key] = policy.thresholdPercentOfCore
       let start = episodeStarts[key] ?? now
       episodeStarts[key] = start
-      guard now.timeIntervalSince(start) >= Double(policy.sustainSeconds) else { continue }
+      guard start.duration(to: now) >= sustain else { continue }
       guard !notifiedEpisodes.contains(key) else { continue }
-      if let last = lastNotified[key],
-        now.timeIntervalSince(last) < Double(policy.cooldownSeconds)
-      {
+      if let last = lastNotified[key], last.duration(to: now) < cooldown {
         continue
       }
       alerts.append(
@@ -86,6 +109,7 @@ struct CPUAlertTracker: Sendable {
 
   private mutating func endEpisode(_ key: String) {
     episodeStarts[key] = nil
+    episodeThresholds[key] = nil
     notifiedEpisodes.remove(key)
   }
 }

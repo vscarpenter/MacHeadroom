@@ -67,6 +67,14 @@ struct PortGroupBuilderTests {
     #expect(rows[0].name == "pid 999")
   }
 
+  @Test("An empty fallback name falls back to pid label")
+  func emptyFallbackNameLabeledByPid() throws {
+    let rows = try #require(
+      PortGroupBuilder.build(
+        sockets: [tcp(8080, pid: 999)], groups: [], fallbackNamesByPID: [999: ""]))
+    #expect(rows[0].name == "pid 999")
+  }
+
   @Test("Duplicate ports from one owner dedupe; sort is user rows then system, by name")
   func orderingAndDedupe() throws {
     let zsh = appGroup(key: "pid:300", name: "zsh", pids: [300])
