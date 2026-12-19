@@ -1,3 +1,21 @@
+# Lessons from the Direct 1.6.2 release (December 19, 2026)
+
+- `direct-release bump` with no flags advances only the build. A
+  release that users should see as new needs `--version` too.
+- Commit the bump before `prepare`. `release.json` records `HEAD`, so
+  an uncommitted bump stamps the release with the old version's commit.
+- The hosted suite never runs the Direct Release binary. Before
+  publishing, mount the DMG and launch the app from it: `hdiutil attach
+  -nobrowse -readonly`, then `open -g`. Check `log show` for faults and
+  `~/Library/Logs/DiagnosticReports` for a crash report.
+- Launched from the mounted DMG, Sparkle logs one error. It says the
+  app "can't be updated because it was opened from a read-only or a
+  temporary location". The mount causes that, and an installed copy
+  won't log it.
+- No Keychain prompt appeared this time, because Sparkle had not
+  changed since 1.6.1. `doctor --online --publishing` passed on the
+  first run.
+
 # Lessons from the Direct 1.6.1 release (December 18, 2026)
 
 - A Sparkle upgrade resets the Keychain approvals for its tools. The

@@ -22,58 +22,62 @@ bucket names, or CloudFront distribution IDs here.
 
 ## Resuming from here (December 19, 2026)
 
-Direct 1.6.1 (19) is published from `223135b`. The last source change
-on `main` is merge `c8908d0` (PR #17), one fix ahead of that release.
+Direct 1.6.2 (20) is published from `af094b1`. PR #19 brought that
+bump commit and these notes to `main`, so `main` reads 1.6.2 (20).
 
 Done:
 
-- Published Direct 1.6.1 (19) from `223135b` on December 18. The run is
-  `build/direct-runs/20261218-182843-v1.6.1-19`, and its `workflow.json`
-  reads "published".
-- `prepare` passed 88 script tests, 34 appcast checks, and 293 Swift
+- Bumped to 1.6.2 (20) with `./Scripts/direct-release bump --version
+  1.6.2 --build 20`. The release carries one source change since
+  1.6.1 (19): the Memory tab fix from PR #17.
+- Published Direct 1.6.2 (20) on December 19. The run is
+  `build/direct-runs/20261219-133108-v1.6.2-20`, and its
+  `workflow.json` reads "published".
+- `prepare` passed 88 script tests, 34 appcast checks, and 294 Swift
   tests in 48 suites under Developer ID signing. Apple accepted both
   notarizations.
-- This was the first release on Sparkle 2.11.0. The appcast verifier
-  accepted its `generate_appcast` output at the staging and publish
-  steps.
+- Launched the notarized app from the mounted DMG before publishing. It
+  ran 19 seconds with no faults and quit cleanly.
 - Checked the public site after the publish. The manifest and the
-  appcast report 1.6.1 (19). The stable and versioned DMGs return 200
-  at 3,219,641 bytes. The stable download's SHA-256 matches the release
+  appcast report 1.6.2 (20). The stable and versioned DMGs return 200
+  at 3,220,350 bytes. The stable download's SHA-256 matches the release
   receipt, and Gatekeeper accepts it as notarized.
-- The 1.6.0 (18) DMG still answers at its versioned URL.
-- Merged PR #17 on December 19. CPU and Memory rows now have separate
-  ids, so a cached CPU row can no longer draw on the Memory tab. CI
-  passed on the PR and on `main` at `c8908d0`.
+- The 1.6.1 (19) DMG still answers at its versioned URL.
+- Vinny approved the push on December 19. PR #19 merged the bump and
+  the notes into `main`, so the repo matches the published build.
 
 Next:
 
-- Look at the popover on a build of `main`. Switch from CPU to Memory
-  and confirm every row shows a size. Nobody has checked the fix by eye.
-  An app expanded on one tab now opens collapsed on the other.
-- Ship the fix. Direct 1.6.1 (19) predates it, so no published build
-  has it. The next release needs build 20 or higher.
-- Vinny's install checks from the runbook. An installed 1.6.0 (18)
-  should offer 1.6.1 (19) through Check for Updates. The landing-page
+- Vinny's install checks from the runbook. An installed 1.6.1 (19)
+  should offer 1.6.2 (20) through Check for Updates. The landing-page
   button should download a DMG that opens and installs normally.
-- The App Store edition of 1.6.1 (19) is a separate archive and upload.
-  I did not check its state.
+- Look at the popover in 1.6.2. Switch from CPU to Memory and confirm
+  every row shows a size. Nobody has checked the fix by eye. An app
+  expanded on one tab now opens collapsed on the other.
+- The App Store edition is a separate archive and upload. I did not
+  check the state of 1.6.1 (19) there, and nobody has archived
+  1.6.2 (20) for it.
 
-Blockers: none. Four things to know.
+Blockers: none. Five things to know.
 
+- The next release needs build 21 or higher.
+- The release came from the branch commit, before any merge. The tree
+  at `af094b1` is `main` at `29e9c58` plus the two-file bump. Cutting it
+  ahead of the merge was my choice.
 - The run used `--allow-dirty`. The untracked `input/` folder trips the
   clean-tree check, so `release.json` records `git_dirty: true`. The
-  tracked source matched `223135b` exactly.
+  tracked source matched `af094b1` exactly.
 - The release ran from Terminal.app, an `Aqua` session, and Developer ID
   signing worked. The plain `Scripts/build-direct.sh` with development
   signing has still not run from one.
-- This run's test and archive logs mention CoreSimulator once, in a
-  version-change notice, and CoreDevice never. I did not recheck
-  `xcodebuild -checkFirstLaunchStatus`.
 - The Developer ID Application certificate expires February 1, 2027.
   Releases signed after that date need a new one.
 
 Assumptions:
 
+- "Increment the version number" meant a patch bump to 1.6.2. The
+  tool's default advances only the build, and that would have published
+  a second release named 1.6.1.
 - A shell outside `Aqua` can never sign with a keychain identity. If
   the signing keys are ever pre-authorized for codesign, revisit the
   check, because it would block a setup that works.
