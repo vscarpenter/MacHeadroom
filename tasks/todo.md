@@ -22,9 +22,8 @@ bucket names, or CloudFront distribution IDs here.
 
 ## Resuming from here (December 19, 2026)
 
-Direct 1.6.2 (20) is published from `af094b1`, the bump commit on
-branch `chore/release-1.6.2`. That branch is local and not pushed, so
-`main` still reads 1.6.1 (19).
+Direct 1.6.2 (20) is published from `af094b1`. PR #19 brought that
+bump commit and these notes to `main`, so `main` reads 1.6.2 (20).
 
 Done:
 
@@ -44,11 +43,11 @@ Done:
   at 3,220,350 bytes. The stable download's SHA-256 matches the release
   receipt, and Gatekeeper accepts it as notarized.
 - The 1.6.1 (19) DMG still answers at its versioned URL.
+- Vinny approved the push on December 19. PR #19 merged the bump and
+  the notes into `main`, so the repo matches the published build.
 
 Next:
 
-- Push `chore/release-1.6.2`, open the PR, and merge it, so `main`
-  matches the published build. This waits on Vinny's go-ahead.
 - Vinny's install checks from the runbook. An installed 1.6.1 (19)
   should offer 1.6.2 (20) through Check for Updates. The landing-page
   button should download a DMG that opens and installs normally.
