@@ -20,9 +20,10 @@ bucket names, or CloudFront distribution IDs here.
   for the retained `ClaimsTable` orphan, deleted secret/Lambdas/API, and
   out-of-band CloudFront OAC bucket policy).
 
-## Resuming from here (December 18, 2026)
+## Resuming from here (December 19, 2026)
 
-Direct 1.6.1 (19) is published. `main` is at merge `223135b`.
+Direct 1.6.1 (19) is published from `223135b`. The last source change
+on `main` is merge `c8908d0` (PR #17), one fix ahead of that release.
 
 Done:
 
@@ -40,9 +41,17 @@ Done:
   at 3,219,641 bytes. The stable download's SHA-256 matches the release
   receipt, and Gatekeeper accepts it as notarized.
 - The 1.6.0 (18) DMG still answers at its versioned URL.
+- Merged PR #17 on December 19. CPU and Memory rows now have separate
+  ids, so a cached CPU row can no longer draw on the Memory tab. CI
+  passed on the PR and on `main` at `c8908d0`.
 
 Next:
 
+- Look at the popover on a build of `main`. Switch from CPU to Memory
+  and confirm every row shows a size. Nobody has checked the fix by eye.
+  An app expanded on one tab now opens collapsed on the other.
+- Ship the fix. Direct 1.6.1 (19) predates it, so no published build
+  has it. The next release needs build 20 or higher.
 - Vinny's install checks from the runbook. An installed 1.6.0 (18)
   should offer 1.6.1 (19) through Check for Updates. The landing-page
   button should download a DMG that opens and installs normally.
