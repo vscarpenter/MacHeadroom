@@ -222,17 +222,17 @@ struct PorcelainPopoverView: View {
       if groups.isEmpty {
         waitingState
       } else {
-        ForEach(Array(groups.enumerated()), id: \.element.id) { index, group in
+        ForEach(metric.rankingRows(for: groups)) { row in
           PorcelainGroupRowView(
-            group: group,
+            group: row.group,
             metric: metric,
             maxValue: maxValue,
-            isTopConsumer: index == 0,
+            isTopConsumer: row.rank == 0,
             palette: palette,
             store: store
           )
 
-          if group.id != groups.last?.id {
+          if row.group.id != groups.last?.id {
             porcelainRowDivider
           }
         }

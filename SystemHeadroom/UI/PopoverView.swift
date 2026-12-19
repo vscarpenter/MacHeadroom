@@ -129,8 +129,8 @@ struct PopoverView: View {
           .foregroundStyle(.secondary)
           .padding(.vertical, 20)
       } else {
-        ForEach(groups) { group in
-          GroupRowView(group: group, metric: metric, maxValue: maxValue, store: store)
+        ForEach(metric.rankingRows(for: groups)) { row in
+          GroupRowView(group: row.group, metric: metric, maxValue: maxValue, store: store)
         }
       }
     }

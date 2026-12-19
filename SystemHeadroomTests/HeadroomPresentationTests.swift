@@ -72,6 +72,32 @@ struct HeadroomPresentationTests {
     #expect(ValueFormatting.updatedAgo(since: .distantPast, now: .distantFuture).hasPrefix("Updated "))
   }
 
+  @Test("An app's CPU row and Memory row never share an identity")
+  func rankingRowIdentityNamesItsMetric() throws {
+    let claude = AppGroup(
+      groupKey: "com.anthropic.claudefordesktop", name: "Claude",
+      bundleIdentifier: "com.anthropic.claudefordesktop",
+      representativePID: 1, cpuPercent: 4.3, memoryBytes: 2_000_000_000, children: [])
+    let gemini = AppGroup(
+      groupKey: "com.google.Gemini", name: "Gemini", bundleIdentifier: "com.google.Gemini",
+      representativePID: 2, cpuPercent: 0.1, memoryBytes: 4_430_000_000, children: [])
+
+    let cpuRows = MetricKind.cpu.rankingRows(for: [claude, gemini])
+    let memoryRows = MetricKind.memory.rankingRows(for: [gemini, claude])
+
+    // The lazy list caches rows by id across tab switches, so a shared id
+    // lets a CPU row keep drawing its percent on the Memory tab.
+    #expect(Set(cpuRows.map(\.id)).isDisjoint(with: memoryRows.map(\.id)))
+    #expect(cpuRows.map(\.id) == [
+      "cpu:com.anthropic.claudefordesktop", "cpu:com.google.Gemini",
+    ])
+    #expect(cpuRows.map(\.rank) == [0, 1])
+    #expect(memoryRows.map(\.group) == [gemini, claude])
+    #expect(try #require(memoryRows.first).rank == 0)
+    // Neither namespace may collide with the bare group id either.
+    #expect(!(cpuRows + memoryRows).map(\.id).contains(claude.id))
+  }
+
   @Test("spokenValue avoids duplicate percent and RSS units and handles nil CPU")
   func spokenValueFormatting() {
     let measured = AppGroup(
