@@ -20,46 +20,55 @@ bucket names, or CloudFront distribution IDs here.
   for the retained `ClaimsTable` orphan, deleted secret/Lambdas/API, and
   out-of-band CloudFront OAC bucket policy).
 
-## Resuming from here (December 18, 2026)
+## Resuming from here (December 19, 2026)
 
-`main` holds the fix as of merge `2960efe` (PR #15). PRs #13 and #14
-are merged too.
+Direct 1.6.1 (19) is published from `223135b`. The last source change
+on `main` is merge `c8908d0` (PR #17), one fix ahead of that release.
 
 Done:
 
-- Found why `Scripts/build-direct.sh` fails without `--ad-hoc`. Rex
-  Server runs as a launch daemon, so a Rex pane has no desktop session.
-  macOS can't show the key-access prompt there, and codesign fails with
-  `errSecInternalComponent` after the build has compiled.
-- The script now reads `launchctl managername` before the build. When
-  `--ad-hoc` is absent and the answer is not `Aqua`, it exits 1 at once
-  and names the two ways out. `--help` explains the requirement.
-- Four new script tests cover the check. The script suite passes at 88
-  tests, and CI's static checks pass.
-- Checked from a Rex pane with real tools. The plain command stops in
-  under a second, where it used to fail after 20 to 27 seconds.
-  `--ad-hoc` builds and verifies 1.6.1 (19).
-- CI passed on PR #15. It ran 293 Swift tests in 48 suites, the 88
-  script tests, and an ad hoc Direct build.
+- Published Direct 1.6.1 (19) from `223135b` on December 18. The run is
+  `build/direct-runs/20261218-182843-v1.6.1-19`, and its `workflow.json`
+  reads "published".
+- `prepare` passed 88 script tests, 34 appcast checks, and 293 Swift
+  tests in 48 suites under Developer ID signing. Apple accepted both
+  notarizations.
+- This was the first release on Sparkle 2.11.0. The appcast verifier
+  accepted its `generate_appcast` output at the staging and publish
+  steps.
+- Checked the public site after the publish. The manifest and the
+  appcast report 1.6.1 (19). The stable and versioned DMGs return 200
+  at 3,219,641 bytes. The stable download's SHA-256 matches the release
+  receipt, and Gatekeeper accepts it as notarized.
+- The 1.6.0 (18) DMG still answers at its versioned URL.
+- Merged PR #17 on December 19. CPU and Memory rows now have separate
+  ids, so a cached CPU row can no longer draw on the Memory tab. CI
+  passed on the PR and on `main` at `c8908d0`.
 
 Next:
 
-- Cut Direct 1.6.1 (19). It was unpublished on December 17, and I did
-  not recheck. Run the release from Terminal.app. A scratch-file probe
-  showed Developer ID signing fails from a Rex pane too.
-- The first release on Sparkle 2.11.0 is also the first run of its
-  `generate_appcast` through `Scripts/verify-direct-appcast.swift`. Read
-  the verifier's result at the staging step.
+- Look at the popover on a build of `main`. Switch from CPU to Memory
+  and confirm every row shows a size. Nobody has checked the fix by eye.
+  An app expanded on one tab now opens collapsed on the other.
+- Ship the fix. Direct 1.6.1 (19) predates it, so no published build
+  has it. The next release needs build 20 or higher.
+- Vinny's install checks from the runbook. An installed 1.6.0 (18)
+  should offer 1.6.1 (19) through Check for Updates. The landing-page
+  button should download a DMG that opens and installs normally.
+- The App Store edition of 1.6.1 (19) is a separate archive and upload.
+  I did not check its state.
 
-Blockers: none. Three things to know.
+Blockers: none. Four things to know.
 
-- The plain command from Terminal.app was not run. A fixture test
-  covers the `Aqua` branch, and no real development-signed build was
-  made today.
-- Xcode 27.3 still has first-launch tasks pending. CoreDevice and
-  CoreSimulator plug-in errors open every `xcodebuild` log, and macOS
-  builds succeed anyway. `sudo xcodebuild -runFirstLaunch` should clear
-  them.
+- The run used `--allow-dirty`. The untracked `input/` folder trips the
+  clean-tree check, so `release.json` records `git_dirty: true`. The
+  tracked source matched `223135b` exactly.
+- The release ran from Terminal.app, an `Aqua` session, and Developer ID
+  signing worked. The plain `Scripts/build-direct.sh` with development
+  signing has still not run from one.
+- This run's test and archive logs mention CoreSimulator once, in a
+  version-change notice, and CoreDevice never. I did not recheck
+  `xcodebuild -checkFirstLaunchStatus`.
 - The Developer ID Application certificate expires February 1, 2027.
   Releases signed after that date need a new one.
 
@@ -68,5 +77,5 @@ Assumptions:
 - A shell outside `Aqua` can never sign with a keychain identity. If
   the signing keys are ever pre-authorized for codesign, revisit the
   check, because it would block a setup that works.
-- The check trusts `launchctl managername`. Measured values are
-  `System` in a Rex pane and `Background` over SSH.
+- The check trusts `launchctl managername`. Measured values are `Aqua`
+  in Terminal.app, `System` in a Rex pane, and `Background` over SSH.

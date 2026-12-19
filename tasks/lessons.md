@@ -1,3 +1,29 @@
+# Lessons from the Direct 1.6.1 release (December 18, 2026)
+
+- A Sparkle upgrade resets the Keychain approvals for its tools. The
+  signing key's access list pins each tool by code hash, and 2.11.0
+  shipped new binaries. `sign_update` needed two approvals and
+  `generate_appcast` needed one.
+- Click Always Allow on every prompt. A plain Allow covers one process,
+  so the next run prompts again.
+- The readiness check gives `sign_update` 60 seconds. One approval
+  arrived at 63 seconds, and the first `prepare` failed before it built
+  anything. That late approval did not persist, and the next run
+  prompted again.
+- After a Sparkle bump, run `./Scripts/direct-release doctor --online`
+  until it passes with no prompt. Then start `prepare`. Staging has no
+  timeout, so the `generate_appcast` prompt can wait for a click.
+- The unified log shows every prompt and answer. Filter `log show` on
+  `securityd` for "displaying keychain prompt" and "user approved".
+  Read the whole window. A `tail` hid the first prompt and gave me the
+  wrong sequence.
+- An exported `AWS_PROFILE` outranks the value in
+  `DirectRelease.local.json`. To publish with another profile, set it
+  on the command line: `AWS_PROFILE=<name> ./Scripts/direct-release
+  publish <run>`.
+- An untracked folder fails the clean-tree check. `prepare` and
+  `publish` both need `--allow-dirty` while one exists.
+
 # Lessons from the build-direct signing failure (December 18, 2026)
 
 - Signing with a keychain identity needs the desktop session.
