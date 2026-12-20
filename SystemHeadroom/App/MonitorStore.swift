@@ -38,6 +38,9 @@ final class MonitorStore {
   private(set) var diskActivity: [String: DiskActivity] = [:]
   /// Always empty in the sandboxed build, which may not read SMART.
   private(set) var driveHealth: [DriveHealth] = []
+  /// nil in the sandboxed build, which may not read the SMC, and on a
+  /// Mac that reports no temperature key.
+  private(set) var temperature: TemperatureReading?
   private(set) var systemSummary = SystemSummary(
     cpuPercent: nil, memoryUsedBytes: 0, memoryTotalBytes: 0)
   private(set) var processMemoryMetric = ProcessMemoryMetric.current
@@ -189,6 +192,7 @@ final class MonitorStore {
 
   let canTerminate: Bool
   let canReadDriveHealth: Bool
+  let canReadTemperature: Bool
   var terminationCapability: TerminationCapability { canTerminate ? .available : .sandboxed }
 
   var samplingScope: SamplingScope {
@@ -229,10 +233,12 @@ final class MonitorStore {
     terminator: ProcessTerminator = .live(),
     alertDelivery: AlertDelivery = NotificationAlertDelivery(),
     hostnamesReader: @escaping @Sendable () -> [String]? = { HostsFile.readLoopbackNames() },
-    driveHealthCapability: DriveHealthCapability = .current
+    driveHealthCapability: DriveHealthCapability = .current,
+    temperatureCapability: TemperatureCapability = .current
   ) {
     self.canTerminate = capability == .available
     self.canReadDriveHealth = driveHealthCapability == .available
+    self.canReadTemperature = temperatureCapability == .available
     self.terminator = terminator
     self.sampler = sampler
     self.defaults = defaults
@@ -439,6 +445,7 @@ final class MonitorStore {
       volumes = tick.volumes
       diskActivity = tick.diskActivity
       driveHealth = tick.driveHealth
+      temperature = tick.temperature
       systemSummary = tick.system
       processMemoryMetric = tick.processMemoryMetric
       lastUpdated = Date()
@@ -662,7 +669,9 @@ final class MonitorStore {
       volumes: [VolumeSnapshot] = [],
       diskActivity: [String: DiskActivity] = [:],
       driveHealth: [DriveHealth] = [],
-      canReadDriveHealth: Bool? = nil
+      canReadDriveHealth: Bool? = nil,
+      temperature: TemperatureReading? = nil,
+      canReadTemperature: Bool? = nil
     ) -> MonitorStore {
       let suiteName = "com.vinnycarpenter.SystemHeadroom.preview.\(UUID().uuidString)"
       guard let defaults = UserDefaults(suiteName: suiteName) else {
@@ -677,7 +686,8 @@ final class MonitorStore {
           currentStartIdentity: { _ in nil },
           sendSignal: { _, _ in 0 }),
         alertDelivery: NoOpAlertDelivery(),
-        driveHealthCapability: (canReadDriveHealth ?? canTerminate) ? .available : .sandboxed)
+        driveHealthCapability: (canReadDriveHealth ?? canTerminate) ? .available : .sandboxed,
+        temperatureCapability: (canReadTemperature ?? canTerminate) ? .available : .sandboxed)
       store.topCPUGroups = cpuGroups
       store.topMemoryGroups = memoryGroups
       store.portGroups = portGroups
@@ -686,6 +696,7 @@ final class MonitorStore {
       store.volumes = volumes
       store.diskActivity = diskActivity
       store.driveHealth = driveHealth
+      store.temperature = temperature
       store.systemSummary = summary
       store.processMemoryMetric = canTerminate ? .physicalFootprint : .residentSize
       store.lastUpdated = Date()

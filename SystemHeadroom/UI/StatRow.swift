@@ -44,6 +44,50 @@ enum GPURankingState: Sendable, Equatable {
   case ranked
 }
 
+/// How a temperature reads in a row or a header line.
+enum TemperaturePresentation {
+  /// In the unit the reader's region uses, rounded to a whole degree.
+  /// nil when there is no reading, so the caller shows nothing.
+  static func label(celsius: Double?, locale: Locale) -> String? {
+    guard let celsius, celsius.isFinite else { return nil }
+    return ValueFormatting.temperature(celsius: Int(celsius.rounded()), locale: locale)
+  }
+}
+
+/// The CPU tab has no stat rows, so its temperature rides the header.
+enum CPUPresentation {
+  /// Porcelain's detail line: "34.2% in use · 12.8 GB of 36 GB · 44°C".
+  /// Memory and temperature each drop out when unread.
+  static func usageDetail(
+    _ summary: SystemSummary, temperatureCelsius: Double?, locale: Locale
+  ) -> String {
+    var parts = ["\(ValueFormatting.percent(summary.cpuPercent)) in use"]
+    if summary.memoryTotalBytes > 0 {
+      parts.append(
+        "\(ValueFormatting.bytes(summary.memoryUsedBytes)) of "
+          + ValueFormatting.bytes(summary.memoryTotalBytes))
+    }
+    if let temperature = TemperaturePresentation.label(
+      celsius: temperatureCelsius, locale: locale)
+    {
+      parts.append(temperature)
+    }
+    return parts.joined(separator: " · ")
+  }
+
+  /// Classic's leading header label: "34.2% CPU · 44°C".
+  static func classicLabel(
+    cpuPercent: Double?, temperatureCelsius: Double?, locale: Locale
+  ) -> String {
+    let cpu = "\(ValueFormatting.percent(cpuPercent)) CPU"
+    guard
+      let temperature = TemperaturePresentation.label(
+        celsius: temperatureCelsius, locale: locale)
+    else { return cpu }
+    return "\(cpu) · \(temperature)"
+  }
+}
+
 enum GPUPresentation {
   static func rankingState(gpu: GPUSample, apps: [GPUAppUsage]?) -> GPURankingState {
     guard gpu.reportsProcessUsage else { return .unreported }
@@ -69,10 +113,14 @@ enum GPUPresentation {
     return "\(inUse) · \(ValueFormatting.bytes(allocated)) GPU memory"
   }
 
-  /// Utilization, then GPU memory when the driver reports it.
+  /// Utilization, then GPU memory when the driver reports it, then
+  /// temperature when this build may read it.
   /// `installedMemoryBytes` is the Mac's memory: on Apple silicon the
   /// GPU allocates out of it, so that is the honest scale for the bar.
-  static func statRows(_ gpu: GPUSample, installedMemoryBytes: UInt64) -> [StatRow] {
+  static func statRows(
+    _ gpu: GPUSample, installedMemoryBytes: UInt64, temperatureCelsius: Double? = nil,
+    locale: Locale = .current
+  ) -> [StatRow] {
     var rows = [
       StatRow(
         id: "gpu-utilization",
@@ -103,6 +151,19 @@ enum GPUPresentation {
           value: ValueFormatting.bytes(allocated),
           usedFraction: capacity > 0
             ? min(Double(allocated) / Double(capacity), 1) : nil,
+          isAccented: false))
+    }
+    if let temperature = TemperaturePresentation.label(
+      celsius: temperatureCelsius, locale: locale)
+    {
+      rows.append(
+        StatRow(
+          id: "gpu-temperature",
+          symbol: "thermometer.medium",
+          title: "GPU Temperature",
+          subtitle: "Hottest GPU sensor",
+          value: temperature,
+          usedFraction: nil,
           isAccented: false))
     }
     return rows

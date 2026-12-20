@@ -21,6 +21,8 @@ actor SamplerService {
   private var cachedStartupSpace: (available: UInt64, important: UInt64)?
   private var lastPhysicalDisks: Set<String>?
   private var driveHealth: [DriveHealth] = []
+  private var temperature: TemperatureReading?
+  private var temperatureReadTimestamp: UInt64?
   private var lastTickWasFull = false
   private let timebase: mach_timebase_info_data_t
   private let logicalCoreCount: Int
@@ -30,6 +32,8 @@ actor SamplerService {
   private let minimumHardwareWindowNanoseconds: UInt64
   private let volumeFactsReader: @Sendable () -> [VolumeFacts]
   private let spaceReadingReader: @Sendable (String) -> (available: UInt64, important: UInt64)?
+  private let temperatureReader: (@Sendable () -> TemperatureReading?)?
+  private let temperatureReadIntervalNanoseconds: UInt64
   private static let availableJumpRefreshBytes: UInt64 = 256_000_000
 
   /// What the GPU and disk deltas measure from. It is kept apart from
@@ -60,7 +64,10 @@ actor SamplerService {
     volumeFactsReader: @escaping @Sendable () -> [VolumeFacts] = { VolumeSampler.sampleFacts() },
     spaceReadingReader: @escaping @Sendable (String) -> (available: UInt64, important: UInt64)? = {
       VolumeSampler.spaceReading(forMountPath: $0)
-    }
+    },
+    temperatureReader: (@Sendable () -> TemperatureReading?)? =
+      SamplerService.liveTemperatureReader(),
+    temperatureReadIntervalNanoseconds: UInt64 = 4 * 1_000_000_000
   ) {
     self.timebase = timebase
     self.logicalCoreCount = logicalCoreCount
@@ -70,6 +77,8 @@ actor SamplerService {
     self.minimumHardwareWindowNanoseconds = minimumHardwareWindowNanoseconds
     self.volumeFactsReader = volumeFactsReader
     self.spaceReadingReader = spaceReadingReader
+    self.temperatureReader = temperatureReader
+    self.temperatureReadIntervalNanoseconds = temperatureReadIntervalNanoseconds
   }
 
   /// nil in the sandboxed build: the SMART read opens a user client the
@@ -77,6 +86,15 @@ actor SamplerService {
   static func liveDriveHealthReader() -> (@Sendable () -> [DriveHealth])? {
     guard DriveHealthCapability.current == .available else { return nil }
     return { DriveHealthSampler.sample() }
+  }
+
+  /// nil in the sandboxed build: the read opens the SMC's user client,
+  /// so that build never attempts it. The sampler it captures holds the
+  /// connection for as long as this service lives.
+  static func liveTemperatureReader() -> (@Sendable () -> TemperatureReading?)? {
+    guard TemperatureCapability.current == .available else { return nil }
+    let sampler = SMCTemperatureSampler()
+    return { sampler.sample() }
   }
 
   static func currentTimebase() -> mach_timebase_info_data_t {
@@ -203,6 +221,7 @@ actor SamplerService {
       now: now,
       startIdentitiesByPID: table.startIdentitiesByPID,
       resumingAfterPause: hardwareResuming)
+    refreshTemperatureIfDue(now: now, resumingAfterPause: hardwareResuming)
 
     let hostTicks = HostSampler.sampleCPUTicks()
     let hostMemory = HostSampler.sampleMemory()
@@ -235,6 +254,7 @@ actor SamplerService {
       volumes: hardware.volumes,
       diskActivity: hardware.activity,
       driveHealth: driveHealth,
+      temperature: temperature,
       scope: .full
     )
   }
@@ -383,6 +403,22 @@ actor SamplerService {
         lastDriveHealthCount = driveHealth.count
       }
     }
+  }
+
+  /// One read covers every CPU and GPU key, 134 on the M4 Pro at about
+  /// 185 microseconds each, so about 25 ms. That is too slow for a
+  /// one-second tick, and a chip heats by about a degree a second under
+  /// full load, so the read runs at most once per
+  /// `temperatureReadIntervalNanoseconds` and again after a pause.
+  private func refreshTemperatureIfDue(now: UInt64, resumingAfterPause: Bool) {
+    guard let temperatureReader else { return }
+    if !resumingAfterPause, let last = temperatureReadTimestamp, now >= last,
+      now - last < temperatureReadIntervalNanoseconds
+    {
+      return
+    }
+    temperatureReadTimestamp = now
+    temperature = temperatureReader()
   }
 
   private func isIntervalDue(since last: UInt64?, now: UInt64) -> Bool {

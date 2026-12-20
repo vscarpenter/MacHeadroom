@@ -54,6 +54,10 @@ struct HelpView: View {
             detail: "The large number is how much of the graphics processor is idle. Top GPU apps ranks apps by the share of GPU time they used. On Apple silicon, GPU memory comes out of the Mac's own memory."
           )
           HelpFact(
+            title: "Temperature",
+            detail: temperatureDetail
+          )
+          HelpFact(
             title: "Drives",
             detail: drivesDetail
           )
@@ -122,6 +126,18 @@ struct HelpView: View {
     } else {
       return shared
         + " SSD health and drive temperature appear only in the Direct edition, because the App Store sandbox blocks a drive's health report."
+    }
+  }
+
+  /// Follows the running build: only the unsandboxed edition can read
+  /// the chip's temperature sensors.
+  private var temperatureDetail: String {
+    if store.canReadTemperature {
+      return
+        "The CPU tab and the GPU tab each show the hottest sensor in that part of the chip. The two share one chip, so heavy work on either warms both. A Mac that reports no sensor shows no temperature."
+    } else {
+      return
+        "CPU and GPU temperature appear only in the Direct edition, because the App Store sandbox blocks the chip's temperature sensors."
     }
   }
 

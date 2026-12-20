@@ -29,6 +29,7 @@
 		D10000000000000000000010 /* VolumeSampler.swift in Sources */ = {isa = PBXBuildFile; fileRef = D20000000000000000000010 /* VolumeSampler.swift */; };
 		D10000000000000000000011 /* DiskActivity.swift in Sources */ = {isa = PBXBuildFile; fileRef = D20000000000000000000011 /* DiskActivity.swift */; };
 		D10000000000000000000012 /* DriveHealthSampler.swift in Sources */ = {isa = PBXBuildFile; fileRef = D20000000000000000000012 /* DriveHealthSampler.swift */; };
+		D10000000000000000000015 /* TemperatureSampler.swift in Sources */ = {isa = PBXBuildFile; fileRef = D20000000000000000000015 /* TemperatureSampler.swift */; };
 		E10000000000000000000001 /* CPUDeltaTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = E20000000000000000000001 /* CPUDeltaTests.swift */; };
 		E10000000000000000000002 /* GroupingEngineTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = E20000000000000000000002 /* GroupingEngineTests.swift */; };
 		E10000000000000000000003 /* PopoverLayoutTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = E20000000000000000000003 /* PopoverLayoutTests.swift */; };
@@ -61,6 +62,7 @@
 		E1000000000000000000001F /* DriveHealthTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = E2000000000000000000001F /* DriveHealthTests.swift */; };
 		E10000000000000000000020 /* HardwareTickTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = E20000000000000000000020 /* HardwareTickTests.swift */; };
 		E10000000000000000000021 /* HardwarePresentationTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = E20000000000000000000021 /* HardwarePresentationTests.swift */; };
+		E10000000000000000000022 /* TemperatureTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = E20000000000000000000022 /* TemperatureTests.swift */; };
 		F10000000000000000000001 /* AppMetadata.swift in Sources */ = {isa = PBXBuildFile; fileRef = F20000000000000000000001 /* AppMetadata.swift */; };
 		F10000000000000000000002 /* AppGroup.swift in Sources */ = {isa = PBXBuildFile; fileRef = F20000000000000000000002 /* AppGroup.swift */; };
 		F10000000000000000000003 /* GroupingEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = F20000000000000000000003 /* GroupingEngine.swift */; };
@@ -145,6 +147,8 @@
 		D20000000000000000000012 /* DriveHealthSampler.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DriveHealthSampler.swift; sourceTree = "<group>"; };
 		D20000000000000000000013 /* NVMeSMARTBridge.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = NVMeSMARTBridge.h; sourceTree = "<group>"; };
 		D20000000000000000000014 /* BridgingHeader.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = BridgingHeader.h; sourceTree = "<group>"; };
+		D20000000000000000000015 /* TemperatureSampler.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TemperatureSampler.swift; sourceTree = "<group>"; };
+		D20000000000000000000016 /* SMCBridge.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = SMCBridge.h; sourceTree = "<group>"; };
 		E20000000000000000000001 /* CPUDeltaTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CPUDeltaTests.swift; sourceTree = "<group>"; };
 		E20000000000000000000002 /* GroupingEngineTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GroupingEngineTests.swift; sourceTree = "<group>"; };
 		E20000000000000000000003 /* PopoverLayoutTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PopoverLayoutTests.swift; sourceTree = "<group>"; };
@@ -177,6 +181,7 @@
 		E2000000000000000000001F /* DriveHealthTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DriveHealthTests.swift; sourceTree = "<group>"; };
 		E20000000000000000000020 /* HardwareTickTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HardwareTickTests.swift; sourceTree = "<group>"; };
 		E20000000000000000000021 /* HardwarePresentationTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HardwarePresentationTests.swift; sourceTree = "<group>"; };
+		E20000000000000000000022 /* TemperatureTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TemperatureTests.swift; sourceTree = "<group>"; };
 		F20000000000000000000001 /* AppMetadata.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppMetadata.swift; sourceTree = "<group>"; };
 		F20000000000000000000002 /* AppGroup.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppGroup.swift; sourceTree = "<group>"; };
 		F20000000000000000000003 /* GroupingEngine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GroupingEngine.swift; sourceTree = "<group>"; };
@@ -338,6 +343,7 @@
 				E2000000000000000000001F /* DriveHealthTests.swift */,
 				E20000000000000000000020 /* HardwareTickTests.swift */,
 				E20000000000000000000021 /* HardwarePresentationTests.swift */,
+				E20000000000000000000022 /* TemperatureTests.swift */,
 			);
 			path = SystemHeadroomTests;
 			sourceTree = "<group>";
@@ -365,6 +371,8 @@
 				D20000000000000000000012 /* DriveHealthSampler.swift */,
 				D20000000000000000000013 /* NVMeSMARTBridge.h */,
 				D20000000000000000000014 /* BridgingHeader.h */,
+				D20000000000000000000015 /* TemperatureSampler.swift */,
+				D20000000000000000000016 /* SMCBridge.h */,
 			);
 			path = Sampling;
 			sourceTree = "<group>";
@@ -552,6 +560,7 @@
 				D10000000000000000000010 /* VolumeSampler.swift in Sources */,
 				D10000000000000000000011 /* DiskActivity.swift in Sources */,
 				D10000000000000000000012 /* DriveHealthSampler.swift in Sources */,
+				D10000000000000000000015 /* TemperatureSampler.swift in Sources */,
 				F10000000000000000000001 /* AppMetadata.swift in Sources */,
 				F10000000000000000000002 /* AppGroup.swift in Sources */,
 				F10000000000000000000003 /* GroupingEngine.swift in Sources */,
@@ -626,6 +635,7 @@
 				E1000000000000000000001F /* DriveHealthTests.swift in Sources */,
 				E10000000000000000000020 /* HardwareTickTests.swift in Sources */,
 				E10000000000000000000021 /* HardwarePresentationTests.swift in Sources */,
+				E10000000000000000000022 /* TemperatureTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

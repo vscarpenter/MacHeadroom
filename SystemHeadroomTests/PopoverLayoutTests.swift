@@ -269,6 +269,9 @@ struct PopoverLayoutTests {
       #expect(size(store, .gpu) == reference)
       #expect(size(store, .drives) == reference)
     }
+    // The Direct fixture also carries a temperature, which lengthens the
+    // CPU header and adds a GPU row.
+    #expect(size(withHealth, .cpu) == reference)
   }
 
   @Test("A store that has not sampled yet opens the hardware panes at the same size", arguments: [true, false])

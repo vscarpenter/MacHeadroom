@@ -3,7 +3,7 @@
 
   enum PreviewFixtures {
     /// `includesDriveHealth` stands in for the Direct edition, the only
-    /// build that reads SMART.
+    /// build that reads SMART and the chip's temperature.
     @MainActor
     static func makeStore(
       usesPorcelainAppearance: Bool = true, canTerminate: Bool = false,
@@ -114,7 +114,8 @@
         gpuApps: makeGPUApps(from: cpuGroups),
         volumes: volumes,
         diskActivity: diskActivity,
-        driveHealth: includesDriveHealth ? [driveHealth] : []
+        driveHealth: includesDriveHealth ? [driveHealth] : [],
+        temperature: includesDriveHealth ? temperature : nil
       )
     }
 
@@ -163,6 +164,9 @@
     static let driveHealth = DriveHealth(
       criticalWarning: 0, temperatureKelvin: 311, availableSpare: 100,
       availableSpareThreshold: 99, percentageUsed: 3, physicalDisk: "disk0")
+
+    /// The idle reading measured on an M4 Pro (Evidence/temperature-spike/).
+    static let temperature = TemperatureReading(cpuCelsius: 43.59, gpuCelsius: 40.42)
 
     /// Port fixtures shaped to exercise every row variant: app rows
     /// with tcp+udp badges, one row crowded enough for the +N overflow

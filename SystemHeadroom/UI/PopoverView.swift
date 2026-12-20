@@ -5,6 +5,7 @@ struct PopoverView: View {
   @State private var selectedTab: PopoverTab
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
   @Environment(\.openSettings) private var openSettings
+  @Environment(\.locale) private var locale
 
   init(store: MonitorStore, initialTab: PopoverTab = .cpu) {
     self.store = store
@@ -54,7 +55,10 @@ struct PopoverView: View {
           Text(HardwarePaneState.waitingDetail)
           Spacer()
         } else {
-          Text("\(ValueFormatting.percent(store.systemSummary.cpuPercent)) CPU")
+          Text(
+            CPUPresentation.classicLabel(
+              cpuPercent: store.systemSummary.cpuPercent,
+              temperatureCelsius: store.temperature?.cpuCelsius, locale: locale))
           Spacer()
           if store.systemSummary.memoryTotalBytes > 0 {
             Text(

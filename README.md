@@ -9,7 +9,7 @@ to expand.
 A GPU tab ranks apps by GPU time the same way, next to GPU utilization
 and GPU memory. A Drives tab shows each drive's free space and how fast
 it is reading and writing. The Direct build adds SSD wear and drive
-temperature there.
+temperature there, plus CPU and GPU temperature on their own tabs.
 
 A Ports tab lists every local listening port grouped the same
 way — one row per app with its ports as badges — so a runaway `node`
@@ -141,6 +141,8 @@ and [DirectEditionSettingsOptionA.md](Documentation/DirectEditionSettingsOptionA
   `VolumeSampler` read IORegistry properties, which the App Sandbox
   allows. `DriveHealthSampler` reads NVMe SMART data, which needs a user
   client the sandbox denies, so only the Direct build calls it.
+  `SMCTemperatureSampler` reads CPU and GPU temperature from the SMC
+  under the same rule.
 - `Grouping/` is pure. `GroupingEngine` consolidates a flat process
   list into `AppGroup` rows. It walks the parent pid chain to the
   nearest app, then falls back to name matching. No syscalls live in
