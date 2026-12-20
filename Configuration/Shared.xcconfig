@@ -4,8 +4,8 @@ PRODUCT_NAME = $(APP_DISPLAY_NAME)
 PRODUCT_MODULE_NAME = SystemHeadroom
 // Preserve the established App Store identity so existing installs receive this update.
 PRODUCT_BUNDLE_IDENTIFIER = com.vinnycarpenter.MacHeadroom
-MARKETING_VERSION = 1.6.2
-CURRENT_PROJECT_VERSION = 20
+MARKETING_VERSION = 1.7.0
+CURRENT_PROJECT_VERSION = 21
 
 SDKROOT = macosx
 SUPPORTED_PLATFORMS = macosx
