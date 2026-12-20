@@ -1,0 +1,744 @@
+# probe pid=23928 sandboxContainerEnv=(unset)
+# home=/Users/vinnycarpenter
+# model=Mac16,11 chip=Apple M4 Pro os=Version 27.3 (Build 26C62)
+# thermalState=0 (0 nominal, 1 fair, 2 serious, 3 critical)
+## SMC (AppleSMC user client)
+smc.match kr=0x0
+smc.open class=AppleSMCKeysEndpoint kr=0x0 OPEN ms=0.03
+smc.keyCount 1728
+smc.enumerate ms=6.6 temperatureKeys=273 unreadableIndexes=0
+smc.key TCMb type=[flt ] size=4 value=41.35
+smc.key TCMz type=[flt ] size=4 value=44.53
+smc.key TH0a type=[flt ] size=4 value=30.47
+smc.key TH0b type=[flt ] size=4 value=30.47
+smc.key TH0p type=[flt ] size=4 value=34.83
+smc.key TH0x type=[flt ] size=4 value=30.47
+smc.key TIED type=[flt ] size=4 value=36.18
+smc.key TMIA type=[flt ] size=4 value=35.55
+smc.key TMIB type=[flt ] size=4 value=35.23
+smc.key TMVR type=[flt ] size=4 value=35.28
+smc.key TNwC type=[flt ] size=4 value=33.12
+smc.key TPCP type=[flt ] size=4 value=33.91
+smc.key TPD0 type=[flt ] size=4 value=36.93
+smc.key TPD1 type=[flt ] size=4 value=37.01
+smc.key TPD2 type=[flt ] size=4 value=36.53
+smc.key TPD3 type=[flt ] size=4 value=36.93
+smc.key TPD4 type=[flt ] size=4 value=37.89
+smc.key TPD5 type=[flt ] size=4 value=38.45
+smc.key TPD6 type=[flt ] size=4 value=37.97
+smc.key TPD7 type=[flt ] size=4 value=37.41
+smc.key TPD8 type=[flt ] size=4 value=36.93
+smc.key TPD9 type=[flt ] size=4 value=36.61
+smc.key TPDA type=[flt ] size=4 value=37.41
+smc.key TPDB type=[flt ] size=4 value=37.89
+smc.key TPDC type=[flt ] size=4 value=37.33
+smc.key TPDD type=[flt ] size=4 value=37.65
+smc.key TPDE type=[flt ] size=4 value=36.77
+smc.key TPDF type=[flt ] size=4 value=0.00
+smc.key TPDG type=[flt ] size=4 value=36.85
+smc.key TPDX type=[flt ] size=4 value=38.45
+smc.key TPMP type=[flt ] size=4 value=36.10
+smc.key TPSD type=[flt ] size=4 value=32.07
+smc.key TPSP type=[flt ] size=4 value=34.00
+smc.key TR0Z type=[ioft] size=8 value=51.82
+smc.key TR1d type=[ioft] size=8 value=33.82
+smc.key TR2d type=[ioft] size=8 value=29.34
+smc.key TRD0 type=[flt ] size=4 value=33.01
+smc.key TRD1 type=[flt ] size=4 value=33.49
+smc.key TRD2 type=[flt ] size=4 value=32.53
+smc.key TRD3 type=[flt ] size=4 value=32.61
+smc.key TRD4 type=[flt ] size=4 value=33.81
+smc.key TRD5 type=[flt ] size=4 value=33.57
+smc.key TRD6 type=[flt ] size=4 value=34.05
+smc.key TRD7 type=[flt ] size=4 value=33.49
+smc.key TRD8 type=[flt ] size=4 value=33.25
+smc.key TRD9 type=[flt ] size=4 value=32.85
+smc.key TRDA type=[flt ] size=4 value=34.29
+smc.key TRDB type=[flt ] size=4 value=34.29
+smc.key TRDC type=[flt ] size=4 value=34.37
+smc.key TRDD type=[flt ] size=4 value=33.41
+smc.key TRDE type=[flt ] size=4 value=33.65
+smc.key TRDF type=[flt ] size=4 value=0.00
+smc.key TRDG type=[flt ] size=4 value=33.17
+smc.key TRDX type=[flt ] size=4 value=34.37
+smc.key TSCE type=[flt ] size=4 value=34.36
+smc.key TSCW type=[flt ] size=4 value=34.72
+smc.key TTD0 type=[flt ] size=4 value=33.73
+smc.key TTD1 type=[flt ] size=4 value=33.49
+smc.key TTD2 type=[flt ] size=4 value=33.73
+smc.key TTD3 type=[flt ] size=4 value=32.93
+smc.key TTD4 type=[flt ] size=4 value=34.37
+smc.key TTD5 type=[flt ] size=4 value=35.41
+smc.key TTD6 type=[flt ] size=4 value=34.45
+smc.key TTD7 type=[flt ] size=4 value=34.85
+smc.key TTD8 type=[flt ] size=4 value=33.25
+smc.key TTD9 type=[flt ] size=4 value=33.41
+smc.key TTDA type=[flt ] size=4 value=33.65
+smc.key TTDB type=[flt ] size=4 value=33.73
+smc.key TTDC type=[flt ] size=4 value=34.05
+smc.key TTDD type=[flt ] size=4 value=34.05
+smc.key TTDE type=[flt ] size=4 value=33.65
+smc.key TTDF type=[flt ] size=4 value=0.00
+smc.key TTDG type=[flt ] size=4 value=33.81
+smc.key TTDX type=[flt ] size=4 value=35.41
+smc.key TUVR type=[flt ] size=4 value=37.86
+smc.key TUVS type=[flt ] size=4 value=34.35
+smc.key TVA0 type=[flt ] size=4 value=21.00
+smc.key TVD0 type=[flt ] size=4 value=41.35
+smc.key TVMD type=[flt ] size=4 value=0.00
+smc.key TVN0 type=[flt ] size=4 value=31.04
+smc.key TVS0 type=[flt ] size=4 value=29.37
+smc.key TVS1 type=[flt ] size=4 value=28.67
+smc.key TVmd type=[flt ] size=4 value=0.00
+smc.key TW0P type=[flt ] size=4 value=29.19
+smc.key Ta00 type=[flt ] size=4 value=0.00
+smc.key Ta01 type=[flt ] size=4 value=8.20
+smc.key Ta04 type=[flt ] size=4 value=0.00
+smc.key Ta05 type=[flt ] size=4 value=8.20
+smc.key Ta08 type=[flt ] size=4 value=0.00
+smc.key Ta09 type=[flt ] size=4 value=8.20
+smc.key Ta0K type=[flt ] size=4 value=0.00
+smc.key Ta0L type=[flt ] size=4 value=8.20
+smc.key Ta0O type=[flt ] size=4 value=0.00
+smc.key Ta0P type=[flt ] size=4 value=8.20
+smc.key Ta0R type=[flt ] size=4 value=0.00
+smc.key Ta0S type=[flt ] size=4 value=8.20
+smc.key Ta0p type=[flt ] size=4 value=35.77
+smc.key Te04 type=[flt ] size=4 value=34.98
+smc.key Te05 type=[flt ] size=4 value=40.78
+smc.key Te06 type=[flt ] size=4 value=44.53
+smc.key Te0R type=[flt ] size=4 value=34.74
+smc.key Te0S type=[flt ] size=4 value=40.34
+smc.key Te0T type=[flt ] size=4 value=43.19
+smc.key Tex0 type=[flt ] size=4 value=38.98
+smc.key Tex1 type=[flt ] size=4 value=44.53
+smc.key Tex2 type=[flt ] size=4 value=38.74
+smc.key Tex3 type=[flt ] size=4 value=43.19
+smc.key TfC0 type=[flt ] size=4 value=33.28
+smc.key TfC1 type=[flt ] size=4 value=34.24
+smc.key TfC2 type=[flt ] size=4 value=36.41
+smc.key TfC3 type=[flt ] size=4 value=35.19
+smc.key TfC4 type=[flt ] size=4 value=34.81
+smc.key Tg04 type=[flt ] size=4 value=34.56
+smc.key Tg05 type=[flt ] size=4 value=40.96
+smc.key Tg0K type=[flt ] size=4 value=33.99
+smc.key Tg0L type=[flt ] size=4 value=33.99
+smc.key Tg0R type=[flt ] size=4 value=34.69
+smc.key Tg0S type=[flt ] size=4 value=40.89
+smc.key Tg0X type=[flt ] size=4 value=34.68
+smc.key Tg0Y type=[flt ] size=4 value=41.08
+smc.key Tg0d type=[flt ] size=4 value=34.74
+smc.key Tg0e type=[flt ] size=4 value=34.74
+smc.key Tg0j type=[flt ] size=4 value=34.71
+smc.key Tg0k type=[flt ] size=4 value=41.11
+smc.key Tg0y type=[flt ] size=4 value=34.95
+smc.key Tg0z type=[flt ] size=4 value=41.35
+smc.key Tg1E type=[flt ] size=4 value=34.51
+smc.key Tg1F type=[flt ] size=4 value=34.51
+smc.key Tg1U type=[flt ] size=4 value=34.10
+smc.key Tg1V type=[flt ] size=4 value=40.50
+smc.key Tg1c type=[flt ] size=4 value=34.81
+smc.key Tg1d type=[flt ] size=4 value=34.81
+smc.key Tg1k type=[flt ] size=4 value=34.93
+smc.key Tg1l type=[flt ] size=4 value=41.33
+smc.key Tm0p type=[flt ] size=4 value=39.06
+smc.key Tm1p type=[flt ] size=4 value=36.83
+smc.key Tp00 type=[flt ] size=4 value=40.00
+smc.key Tp01 type=[flt ] size=4 value=40.00
+smc.key Tp02 type=[flt ] size=4 value=40.00
+smc.key Tp04 type=[flt ] size=4 value=40.00
+smc.key Tp05 type=[flt ] size=4 value=40.00
+smc.key Tp06 type=[flt ] size=4 value=40.00
+smc.key Tp08 type=[flt ] size=4 value=40.00
+smc.key Tp09 type=[flt ] size=4 value=40.00
+smc.key Tp0A type=[flt ] size=4 value=40.00
+smc.key Tp0C type=[flt ] size=4 value=40.00
+smc.key Tp0D type=[flt ] size=4 value=40.00
+smc.key Tp0E type=[flt ] size=4 value=40.00
+smc.key Tp0G type=[flt ] size=4 value=40.00
+smc.key Tp0H type=[flt ] size=4 value=40.00
+smc.key Tp0I type=[flt ] size=4 value=40.00
+smc.key Tp0K type=[flt ] size=4 value=40.00
+smc.key Tp0L type=[flt ] size=4 value=40.00
+smc.key Tp0M type=[flt ] size=4 value=40.00
+smc.key Tp0O type=[flt ] size=4 value=40.00
+smc.key Tp0P type=[flt ] size=4 value=40.00
+smc.key Tp0Q type=[flt ] size=4 value=40.00
+smc.key Tp0S type=[flt ] size=4 value=40.00
+smc.key Tp0T type=[flt ] size=4 value=40.00
+smc.key Tp0U type=[flt ] size=4 value=40.00
+smc.key Tp0W type=[flt ] size=4 value=40.00
+smc.key Tp0X type=[flt ] size=4 value=40.00
+smc.key Tp0Y type=[flt ] size=4 value=40.00
+smc.key Tp0a type=[flt ] size=4 value=40.00
+smc.key Tp0b type=[flt ] size=4 value=40.00
+smc.key Tp0c type=[flt ] size=4 value=40.00
+smc.key Tp0d type=[flt ] size=4 value=40.00
+smc.key Tp0e type=[flt ] size=4 value=40.00
+smc.key Tp0f type=[flt ] size=4 value=40.00
+smc.key Tp0g type=[flt ] size=4 value=40.00
+smc.key Tp0i type=[flt ] size=4 value=40.00
+smc.key Tp0k type=[flt ] size=4 value=40.00
+smc.key Tp0l type=[flt ] size=4 value=40.00
+smc.key Tp0m type=[flt ] size=4 value=40.00
+smc.key Tp0n type=[flt ] size=4 value=40.00
+smc.key Tp0o type=[flt ] size=4 value=40.00
+smc.key Tp0q type=[flt ] size=4 value=40.00
+smc.key Tp0t type=[flt ] size=4 value=40.00
+smc.key Tp0u type=[flt ] size=4 value=40.00
+smc.key Tp0v type=[flt ] size=4 value=40.00
+smc.key Tp0w type=[flt ] size=4 value=40.00
+smc.key Tp1i type=[flt ] size=4 value=40.00
+smc.key Tp1j type=[flt ] size=4 value=40.00
+smc.key Tp1k type=[flt ] size=4 value=40.00
+smc.key Tp1m type=[flt ] size=4 value=40.00
+smc.key Tp1n type=[flt ] size=4 value=40.00
+smc.key Tp1o type=[flt ] size=4 value=40.00
+smc.key Tp1q type=[flt ] size=4 value=40.00
+smc.key Tp1t type=[flt ] size=4 value=40.00
+smc.key Tp1u type=[flt ] size=4 value=40.00
+smc.key Tp1v type=[flt ] size=4 value=40.00
+smc.key Tp1w type=[flt ] size=4 value=40.00
+smc.key Tp1x type=[flt ] size=4 value=40.00
+smc.key Tp1y type=[flt ] size=4 value=40.00
+smc.key Tp1z type=[flt ] size=4 value=40.00
+smc.key Tp20 type=[flt ] size=4 value=40.00
+smc.key Tp21 type=[flt ] size=4 value=40.00
+smc.key Tp22 type=[flt ] size=4 value=40.00
+smc.key Tp23 type=[flt ] size=4 value=40.00
+smc.key Tp24 type=[flt ] size=4 value=40.00
+smc.key Tp25 type=[flt ] size=4 value=40.00
+smc.key Tp26 type=[flt ] size=4 value=40.00
+smc.key Tp27 type=[flt ] size=4 value=40.00
+smc.key Tp28 type=[flt ] size=4 value=40.00
+smc.key Tp29 type=[flt ] size=4 value=40.00
+smc.key Tp2A type=[flt ] size=4 value=40.00
+smc.key Tp2B type=[flt ] size=4 value=40.00
+smc.key Tp2C type=[flt ] size=4 value=40.00
+smc.key Tp2D type=[flt ] size=4 value=40.00
+smc.key Tp2E type=[flt ] size=4 value=40.00
+smc.key Tp2G type=[flt ] size=4 value=40.00
+smc.key Tp2I type=[flt ] size=4 value=40.00
+smc.key Tp2J type=[flt ] size=4 value=40.00
+smc.key Tp2K type=[flt ] size=4 value=40.00
+smc.key Tp2L type=[flt ] size=4 value=40.00
+smc.key Tp2M type=[flt ] size=4 value=40.00
+smc.key Tp2N type=[flt ] size=4 value=40.00
+smc.key Tp2O type=[flt ] size=4 value=40.00
+smc.key Tp2Q type=[flt ] size=4 value=40.00
+smc.key Tp2R type=[flt ] size=4 value=40.00
+smc.key Tp2S type=[flt ] size=4 value=40.00
+smc.key Tp2T type=[flt ] size=4 value=40.00
+smc.key Tp2U type=[flt ] size=4 value=40.00
+smc.key Tp2V type=[flt ] size=4 value=40.00
+smc.key Tp2W type=[flt ] size=4 value=40.00
+smc.key Tp2X type=[flt ] size=4 value=40.00
+smc.key Tpx0 type=[flt ] size=4 value=40.00
+smc.key Tpx1 type=[flt ] size=4 value=40.00
+smc.key Tpx2 type=[flt ] size=4 value=40.00
+smc.key Tpx3 type=[flt ] size=4 value=40.00
+smc.key Tpx4 type=[flt ] size=4 value=40.00
+smc.key Tpx5 type=[flt ] size=4 value=40.00
+smc.key Tpx8 type=[flt ] size=4 value=40.00
+smc.key Tpx9 type=[flt ] size=4 value=40.00
+smc.key TpxA type=[flt ] size=4 value=40.00
+smc.key TpxB type=[flt ] size=4 value=40.00
+smc.key TpxC type=[flt ] size=4 value=40.00
+smc.key TpxD type=[flt ] size=4 value=40.00
+smc.key Ts00 type=[flt ] size=4 value=34.90
+smc.key Ts01 type=[flt ] size=4 value=34.90
+smc.key Ts02 type=[flt ] size=4 value=35.31
+smc.key Ts04 type=[flt ] size=4 value=35.00
+smc.key Ts05 type=[flt ] size=4 value=35.00
+smc.key Ts06 type=[flt ] size=4 value=35.58
+smc.key Ts08 type=[flt ] size=4 value=34.84
+smc.key Ts09 type=[flt ] size=4 value=34.84
+smc.key Ts0A type=[flt ] size=4 value=35.11
+smc.key Ts0C type=[flt ] size=4 value=34.56
+smc.key Ts0D type=[flt ] size=4 value=34.56
+smc.key Ts0E type=[flt ] size=4 value=35.09
+smc.key Ts0G type=[flt ] size=4 value=34.78
+smc.key Ts0H type=[flt ] size=4 value=34.78
+smc.key Ts0I type=[flt ] size=4 value=35.02
+smc.key Ts0K type=[flt ] size=4 value=34.97
+smc.key Ts0L type=[flt ] size=4 value=34.97
+smc.key Ts0M type=[flt ] size=4 value=35.20
+smc.key Ts0O type=[flt ] size=4 value=35.10
+smc.key Ts0Q type=[flt ] size=4 value=35.10
+smc.key Ts0R type=[flt ] size=4 value=35.61
+smc.key Ts0T type=[flt ] size=4 value=34.49
+smc.key Ts0U type=[flt ] size=4 value=34.49
+smc.key Ts0W type=[flt ] size=4 value=34.92
+smc.key Tsx0 type=[flt ] size=4 value=35.10
+smc.key Tsx1 type=[flt ] size=4 value=35.61
+smc.key Tz11 type=[flt ] size=4 value=0.00
+smc.key Tz12 type=[flt ] size=4 value=0.00
+smc.key Tz13 type=[flt ] size=4 value=0.00
+smc.key Tz14 type=[flt ] size=4 value=0.00
+smc.key Tz15 type=[flt ] size=4 value=0.00
+smc.key Tz16 type=[flt ] size=4 value=0.00
+smc.key Tz17 type=[flt ] size=4 value=0.00
+smc.key Tz18 type=[flt ] size=4 value=0.00
+smc.key Tz1j type=[flt ] size=4 value=0.00
+## SMC keys against the Stats table
+smc.stats Intel CPU listed=6 present=0 plausible=0 hottest=nan mean=nan missing=[TC0D TC0E TC0F TC0H TC0P TCAD] implausible=[]
+smc.stats Intel GPU listed=5 present=0 plausible=0 hottest=nan mean=nan missing=[TCGC TG0D TGDD TG0H TG0P] implausible=[]
+smc.stats M1 CPU listed=10 present=10 plausible=10 hottest=40.0 mean=40.0 missing=[] implausible=[]
+smc.stats M1 GPU listed=4 present=2 plausible=2 hottest=41.0 mean=37.5 missing=[Tg0D Tg0T] implausible=[]
+smc.stats M2 CPU listed=12 present=8 plausible=8 hottest=40.0 mean=40.0 missing=[Tp1h Tp1p Tp1l Tp0j] implausible=[]
+smc.stats M2 GPU listed=2 present=1 plausible=1 hottest=34.7 mean=34.7 missing=[Tg0f] implausible=[]
+smc.stats M3 CPU listed=16 present=2 plausible=2 hottest=40.8 mean=40.6 missing=[Te0L Te0P Tf04 Tf09 Tf0A Tf0B Tf0D Tf0E Tf44 Tf49 Tf4A Tf4B Tf4D Tf4E] implausible=[]
+smc.stats M3 GPU listed=8 present=0 plausible=0 hottest=nan mean=nan missing=[Tf14 Tf18 Tf19 Tf1A Tf24 Tf28 Tf29 Tf2A] implausible=[]
+smc.stats M4 CPU listed=12 present=9 plausible=9 hottest=40.8 mean=40.1 missing=[Te09 Te0H Tp0V] implausible=[]
+smc.stats M4 GPU listed=10 present=8 plausible=8 hottest=41.1 mean=35.3 missing=[Tg0G Tg0H] implausible=[]
+smc.stats M5 CPU listed=18 present=14 plausible=14 hottest=40.0 mean=40.0 missing=[Tp0R Tp0j Tp0p Tp0y] implausible=[]
+smc.stats M5 GPU listed=8 present=4 plausible=4 hottest=34.8 mean=34.7 missing=[Tg0U Tg0g Tg1Y Tg1g] implausible=[]
+smc.family afterDump Tp keys=102 below10=0 exactly40=102 hottest=40.0
+smc.family afterDump Te keys=10 below10=0 exactly40=0 hottest=44.5
+smc.family afterDump Tg keys=22 below10=0 exactly40=0 hottest=41.4
+smc.family afterDump TCMb=41.4
+smc.family afterDump TCMz=44.5
+smc.sweep keys=141 sweeps=200 msPerSweep=26.088 usPerKey=185.0
+smc.family afterSweeps Tp keys=102 below10=0 exactly40=51 hottest=45.7
+smc.family afterSweeps Te keys=10 below10=0 exactly40=0 hottest=43.8
+smc.family afterSweeps Tg keys=22 below10=0 exactly40=0 hottest=41.4
+smc.family afterSweeps TCMb=44.2
+smc.family afterSweeps TCMz=45.7
+## PRIVATE: IOHIDEventSystem temperature sensors
+hid temperatureServices=70 setupMs=3.72
+hid sensor [PMU tdie1] = 37.6 C
+hid sensor [PMU tdev2] = -9202.9 C
+hid sensor [PMU tdie11] = 37.0 C
+hid sensor [PMU tdev1] = 35.4 C
+hid sensor [PMU tdie14] = 37.5 C
+hid sensor [PMU tdev4] = 35.2 C
+hid sensor [PMU tdie2] = 36.8 C
+hid sensor [PMU tcal] = 51.8 C
+hid sensor [PMU tdev7] = 38.0 C
+hid sensor [PMU tdev4] = 35.3 C
+hid sensor [PMU tcal] = 51.8 C
+hid sensor [PMU tdie1] = 37.3 C
+hid sensor [PMU tdie2] = 37.2 C
+hid sensor [PMU tdie8] = 37.2 C
+hid sensor [PMU tdie5] = 37.6 C
+hid sensor [PMU tdie2] = 37.1 C
+hid sensor [PMU tdev2] = -9201.1 C
+hid sensor [PMU tdie9] = 36.8 C
+hid sensor [PMU tdie5] = 37.9 C
+hid sensor [PMU tdev4] = 35.3 C
+hid sensor [PMU tdie8] = 37.6 C
+hid sensor [PMU tdie7] = 38.2 C
+hid sensor [PMU tdie11] = 37.5 C
+hid sensor [PMU tdie8] = 37.6 C
+hid sensor [PMU tdie12] = 37.3 C
+hid sensor [PMU tdie12] = 37.0 C
+hid sensor [PMU tdie7] = 37.8 C
+hid sensor [PMU tdev5] = 39.2 C
+hid sensor [PMU tdev8] = 36.1 C
+hid sensor [PMU tdev8] = 36.0 C
+hid sensor [PMU tdie1] = 37.6 C
+hid sensor [PMU tdie14] = 36.9 C
+hid sensor [PMU tdie3] = 36.5 C
+hid sensor [PMU tdev6] = 34.9 C
+hid sensor [PMU tdie6] = 38.2 C
+hid sensor [PMU tdev5] = 39.2 C
+hid sensor [PMU tdev1] = 35.6 C
+hid sensor [PMU tdie9] = 36.9 C
+hid sensor [PMU tcal] = 51.8 C
+hid sensor [PMU tdev8] = 36.2 C
+hid sensor [PMU tdie10] = 36.5 C
+hid sensor [PMU tdev3] = 36.1 C
+hid sensor [PMU tdie12] = 37.6 C
+hid sensor [PMU tdie9] = 37.2 C
+hid sensor [PMU tdie5] = 37.3 C
+hid sensor [PMU tdie13] = 37.3 C
+hid sensor [PMU tdie13] = 36.8 C
+hid sensor [PMU tdie10] = 36.5 C
+hid sensor [PMU tdie6] = 38.8 C
+hid sensor [PMU tdev7] = 37.9 C
+hid sensor [PMU tdev2] = -9199.4 C
+hid sensor [PMU tdie11] = 38.0 C
+hid sensor [PMU tdev3] = 36.2 C
+hid sensor [PMU tdev1] = 35.6 C
+hid sensor [PMU tdie3] = 36.2 C
+hid sensor [PMU tdie13] = 37.1 C
+hid sensor [PMU tdev6] = 34.8 C
+hid sensor [PMU tdie4] = 36.8 C
+hid sensor [PMU tdie14] = 37.3 C
+hid sensor [NAND CH0 temp] = 31.0 C
+hid sensor [PMU tdev5] = 39.1 C
+hid sensor [PMU tdie4] = 37.1 C
+hid sensor [PMU tdev3] = 36.0 C
+hid sensor [PMU tdie6] = 38.4 C
+hid sensor [PMU tdie3] = 36.1 C
+hid sensor [PMU tdie7] = 37.8 C
+hid sensor [PMU tdie10] = 36.2 C
+hid sensor [PMU tdev7] = 37.9 C
+hid sensor [PMU tdie4] = 36.7 C
+hid sensor [PMU tdev6] = 34.8 C
+hid sensorsWithValue=70
+hid.sweep sensors=70 sweeps=20 msPerSweep=93.343
+## Delta over 45 s, Metal compute load
+smc.family beforeLoad Tp keys=102 below10=0 exactly40=102 hottest=40.0
+smc.family beforeLoad Te keys=10 below10=0 exactly40=0 hottest=44.1
+smc.family beforeLoad Tg keys=22 below10=0 exactly40=0 hottest=41.4
+smc.family beforeLoad TCMb=41.4
+smc.family beforeLoad TCMz=44.1
+gpu.utilization beforeLoad=2%
+gpu.burn device=Apple M4 Pro passes=2505 failed=0 msPerPass=18.0 peakDeviceUtilization=99%
+smc.family afterLoad Tp keys=102 below10=0 exactly40=51 hottest=73.1
+smc.family afterLoad Te keys=10 below10=0 exactly40=0 hottest=72.4
+smc.family afterLoad Tg keys=22 below10=0 exactly40=0 hottest=86.7
+smc.family afterLoad TCMb=86.7
+smc.family afterLoad TCMz=86.7
+delta.smc [TTD1] before=33.4 after=81.3 delta=+47.9
+delta.smc [TTDX] before=34.9 after=81.3 delta=+46.5
+delta.smc [Tg1U] before=34.3 after=80.0 delta=+45.8
+delta.smc [Tg1V] before=40.7 after=86.4 delta=+45.8
+delta.smc [Tg1E] before=34.6 after=80.2 delta=+45.6
+delta.smc [Tg1F] before=34.6 after=80.2 delta=+45.6
+delta.smc [TCMb] before=41.4 after=86.7 delta=+45.3
+delta.smc [Tg0y] before=35.0 after=80.3 delta=+45.3
+delta.smc [Tg0z] before=41.4 after=86.7 delta=+45.3
+delta.smc [Tg0K] before=34.1 after=79.4 delta=+45.3
+delta.smc [Tg0L] before=34.1 after=79.4 delta=+45.3
+delta.smc [Tg0X] before=34.8 after=80.0 delta=+45.2
+delta.smc [Tg0Y] before=41.2 after=86.4 delta=+45.2
+delta.smc [TVD0] before=41.4 after=86.3 delta=+44.9
+delta.smc [Tg04] before=34.7 after=79.4 delta=+44.7
+delta.smc [Tg05] before=41.1 after=85.8 delta=+44.7
+delta.smc [Tg1k] before=34.9 after=79.4 delta=+44.5
+delta.smc [Tg1l] before=41.3 after=85.8 delta=+44.5
+delta.smc [TRD1] before=33.3 after=77.5 delta=+44.2
+delta.smc [Tg1c] before=35.0 after=79.1 delta=+44.2
+delta.smc [Tg1d] before=35.0 after=79.1 delta=+44.2
+delta.smc [Tg0j] before=34.9 after=78.9 delta=+44.1
+delta.smc [Tg0k] before=41.3 after=85.3 delta=+44.1
+delta.smc [Tg0d] before=34.8 after=78.3 delta=+43.5
+delta.smc [Tg0e] before=34.8 after=78.3 delta=+43.5
+delta.smc [TRDX] before=34.5 after=77.5 delta=+43.1
+delta.smc [TCMz] before=44.1 after=86.7 delta=+42.6
+delta.smc [TTD5] before=34.9 after=76.1 delta=+41.3
+delta.smc [TTD6] before=34.7 after=73.5 delta=+38.8
+delta.smc [Tg0R] before=34.7 after=71.9 delta=+37.2
+delta.smc [Tg0S] before=40.9 after=78.1 delta=+37.2
+delta.smc [TTD4] before=34.0 after=69.9 delta=+35.9
+delta.smc [TRD5] before=34.2 after=69.9 delta=+35.7
+delta.smc [TRD6] before=34.5 after=70.0 delta=+35.5
+delta.smc [TTD0] before=33.9 after=69.2 delta=+35.3
+delta.smc [TRD4] before=34.0 after=67.3 delta=+33.3
+delta.smc [Tp2X] before=40.0 after=73.1 delta=+33.1
+delta.smc [TpxB] before=40.0 after=73.1 delta=+33.1
+delta.smc [TTD3] before=33.3 after=66.4 delta=+33.1
+delta.smc [TTD8] before=33.3 after=66.4 delta=+33.1
+delta.smc [Ts0E] before=35.1 after=68.1 delta=+33.0
+delta.smc [Ts0C] before=34.7 after=67.6 delta=+33.0
+delta.smc [Ts0D] before=34.7 after=67.6 delta=+33.0
+delta.smc [Tp2U] before=40.0 after=72.9 delta=+32.9
+delta.smc [Tp2R] before=40.0 after=72.8 delta=+32.8
+delta.smc [Ts0W] before=34.9 after=67.5 delta=+32.6
+delta.smc [Ts0T] before=34.6 after=67.1 delta=+32.5
+delta.smc [Ts0U] before=34.6 after=67.1 delta=+32.5
+delta.smc [Tsx0] before=35.2 after=67.6 delta=+32.5
+delta.smc [TTD7] before=34.5 after=66.9 delta=+32.4
+delta.smc [Tsx1] before=36.1 after=68.1 delta=+32.0
+delta.smc [TTDG] before=33.9 after=65.6 delta=+31.7
+delta.smc [Tp2T] before=40.0 after=71.3 delta=+31.3
+delta.smc [TTDB] before=34.0 after=65.2 delta=+31.2
+delta.smc [TTD9] before=33.8 after=64.8 delta=+31.0
+delta.smc [Tp2W] before=40.0 after=71.0 delta=+31.0
+delta.smc [Tp2Q] before=40.0 after=70.9 delta=+30.9
+delta.smc [TTD2] before=33.3 after=64.0 delta=+30.6
+delta.smc [TTDE] before=33.6 after=64.2 delta=+30.6
+delta.smc [TRD3] before=32.9 after=63.4 delta=+30.5
+delta.smc [Ts0I] before=35.0 after=65.5 delta=+30.4
+delta.smc [Tp20] before=40.0 after=70.4 delta=+30.4
+delta.smc [TpxD] before=40.0 after=70.4 delta=+30.4
+delta.smc [TTDA] before=34.3 after=64.6 delta=+30.3
+delta.smc [Tp23] before=40.0 after=70.2 delta=+30.2
+delta.smc [Ts0G] before=34.8 after=65.0 delta=+30.2
+delta.smc [Ts0H] before=34.8 after=65.0 delta=+30.2
+delta.smc [Tp26] before=40.0 after=70.1 delta=+30.1
+delta.smc [Tp29] before=40.0 after=70.0 delta=+30.0
+delta.smc [TfC4] before=34.9 after=64.7 delta=+29.8
+delta.smc [TTDD] before=34.3 after=64.1 delta=+29.8
+delta.smc [Ts02] before=35.3 after=65.0 delta=+29.7
+delta.smc [Ts00] before=35.0 after=64.6 delta=+29.6
+delta.smc [Ts01] before=35.0 after=64.6 delta=+29.6
+delta.smc [TTDC] before=34.1 after=63.6 delta=+29.5
+delta.smc [TRD8] before=33.3 after=62.7 delta=+29.4
+delta.smc [TRD0] before=33.3 after=62.5 delta=+29.2
+delta.smc [Tp1z] before=40.0 after=69.0 delta=+29.0
+delta.smc [TRDA] before=33.9 after=62.7 delta=+28.8
+delta.smc [Tp25] before=40.0 after=68.7 delta=+28.7
+delta.smc [Te06] before=44.1 after=72.4 delta=+28.3
+delta.smc [Tex1] before=44.1 after=72.4 delta=+28.3
+delta.smc [TfC1] before=34.2 after=62.5 delta=+28.3
+delta.smc [TRDB] before=34.1 after=62.3 delta=+28.2
+delta.smc [Tp22] before=40.0 after=68.0 delta=+28.0
+delta.smc [Tp28] before=40.0 after=67.7 delta=+27.7
+delta.smc [TRDD] before=34.0 after=61.6 delta=+27.7
+delta.smc [Ts0A] before=35.3 after=62.9 delta=+27.6
+delta.smc [TR1d] before=34.1 after=61.6 delta=+27.5
+delta.smc [Ts08] before=34.9 after=62.3 delta=+27.4
+delta.smc [Ts09] before=34.9 after=62.3 delta=+27.4
+delta.smc [Tp2G] before=40.0 after=67.4 delta=+27.4
+delta.smc [Tpx9] before=40.0 after=67.4 delta=+27.4
+delta.smc [Tp1x] before=40.0 after=67.3 delta=+27.3
+delta.smc [Tex0] before=39.0 after=66.3 delta=+27.3
+delta.smc [Te05] before=40.8 after=68.1 delta=+27.2
+delta.smc [Te04] before=35.0 after=62.3 delta=+27.2
+delta.smc [TPCP] before=34.1 after=61.3 delta=+27.2
+delta.smc [TRDE] before=33.5 after=60.6 delta=+27.1
+delta.smc [Tp2N] before=40.0 after=67.1 delta=+27.1
+delta.smc [Te0R] before=34.7 after=61.8 delta=+27.0
+delta.smc [Te0S] before=40.3 after=67.4 delta=+27.0
+delta.smc [Tex2] before=38.7 after=65.8 delta=+27.0
+delta.smc [Tp1k] before=40.0 after=67.0 delta=+27.0
+delta.smc [Tp2C] before=40.0 after=67.0 delta=+27.0
+delta.smc [TRDG] before=33.3 after=60.3 delta=+26.9
+delta.smc [Te0T] before=43.2 after=70.1 delta=+26.9
+delta.smc [Tex3] before=43.2 after=70.1 delta=+26.9
+delta.smc [TpxC] before=40.0 after=66.7 delta=+26.7
+delta.smc [TRDC] before=34.5 after=61.2 delta=+26.7
+delta.smc [Tp1u] before=40.0 after=66.7 delta=+26.7
+delta.smc [Tp1o] before=40.0 after=66.5 delta=+26.5
+delta.smc [TRD9] before=32.9 after=59.4 delta=+26.5
+delta.smc [Ts0O] before=35.2 after=61.7 delta=+26.5
+delta.smc [Ts0Q] before=35.2 after=61.7 delta=+26.5
+delta.smc [Tp2K] before=40.0 after=66.5 delta=+26.5
+delta.smc [Ts0R] before=36.1 after=62.4 delta=+26.3
+delta.smc [TpxA] before=40.0 after=66.1 delta=+26.1
+delta.smc [TPSP] before=34.1 after=59.9 delta=+25.8
+delta.smc [TRD7] before=34.1 after=59.9 delta=+25.8
+delta.smc [Tp2B] before=40.0 after=65.7 delta=+25.7
+delta.smc [Tp1j] before=40.0 after=65.6 delta=+25.6
+delta.smc [TRD2] before=32.5 after=58.0 delta=+25.4
+delta.smc [Tp2E] before=40.0 after=65.4 delta=+25.4
+delta.smc [Tp1t] before=40.0 after=65.3 delta=+25.3
+delta.smc [Tp2J] before=40.0 after=65.1 delta=+25.1
+delta.smc [Tp1w] before=40.0 after=64.9 delta=+24.9
+delta.smc [Tp2M] before=40.0 after=64.8 delta=+24.8
+delta.smc [Ts06] before=35.3 after=59.4 delta=+24.0
+delta.smc [TfC3] before=35.2 after=59.1 delta=+23.9
+delta.smc [Tpx8] before=40.0 after=63.9 delta=+23.9
+delta.smc [Ts0K] before=35.0 after=58.9 delta=+23.9
+delta.smc [Ts0L] before=35.0 after=58.9 delta=+23.9
+delta.smc [Ts0M] before=35.4 after=59.2 delta=+23.8
+delta.smc [Ts04] before=35.0 after=58.7 delta=+23.7
+delta.smc [Ts05] before=35.0 after=58.7 delta=+23.7
+delta.smc [Tp1n] before=40.0 after=63.5 delta=+23.5
+delta.smc [Tp1y] before=40.0 after=62.7 delta=+22.7
+delta.smc [Tp21] before=40.0 after=62.5 delta=+22.5
+delta.smc [Tp24] before=40.0 after=62.4 delta=+22.4
+delta.smc [Tp27] before=40.0 after=62.2 delta=+22.2
+delta.smc [Tp2S] before=40.0 after=62.1 delta=+22.1
+delta.smc [Tp2V] before=40.0 after=61.8 delta=+21.8
+delta.smc [Tp2O] before=40.0 after=61.7 delta=+21.7
+delta.smc [TSCW] before=34.9 after=55.3 delta=+20.4
+delta.smc [Tp2D] before=40.0 after=59.9 delta=+19.9
+delta.smc [Tp2A] before=40.0 after=59.4 delta=+19.4
+delta.smc [Tp1v] before=40.0 after=59.4 delta=+19.4
+delta.smc [Tp2L] before=40.0 after=59.3 delta=+19.3
+delta.smc [Tp1i] before=40.0 after=59.3 delta=+19.3
+delta.smc [Tp1q] before=40.0 after=59.0 delta=+19.0
+delta.smc [TMVR] before=35.7 after=54.7 delta=+19.0
+delta.smc [TSCE] before=34.5 after=53.3 delta=+18.9
+delta.smc [Tp2I] before=40.0 after=58.8 delta=+18.8
+delta.smc [TMIA] before=35.7 after=53.9 delta=+18.2
+delta.smc [TMIB] before=35.2 after=53.3 delta=+18.1
+delta.smc [Tp1m] before=40.0 after=58.0 delta=+18.0
+delta.smc [TfC0] before=33.3 after=50.1 delta=+16.8
+delta.smc [TUVS] before=34.5 after=49.7 delta=+15.2
+delta.smc [TPMP] before=36.2 after=50.0 delta=+13.8
+delta.smc [TH0p] before=34.8 after=47.2 delta=+12.4
+delta.smc [TfC2] before=36.5 after=48.8 delta=+12.3
+delta.smc [TNwC] before=33.3 after=45.4 delta=+12.1
+delta.smc [TPD7] before=37.3 after=47.0 delta=+9.7
+delta.smc [TPD9] before=36.4 after=46.0 delta=+9.7
+delta.smc [TPD2] before=36.5 after=46.1 delta=+9.6
+delta.smc [TPDC] before=37.0 after=46.0 delta=+9.0
+delta.smc [TPDX] before=38.0 after=47.0 delta=+9.0
+delta.smc [TPDG] before=36.9 after=45.8 delta=+8.9
+delta.smc [TPDA] before=36.9 after=45.7 delta=+8.8
+delta.smc [TPDE] before=36.9 after=45.6 delta=+8.6
+delta.smc [TPDD] before=37.5 after=46.1 delta=+8.6
+delta.smc [TPD3] before=36.8 after=45.3 delta=+8.6
+delta.smc [TPD5] before=38.0 after=46.4 delta=+8.5
+delta.smc [TPD6] before=38.0 after=46.4 delta=+8.5
+delta.smc [TPD0] before=36.8 after=45.2 delta=+8.4
+delta.smc [TPDB] before=37.8 after=46.1 delta=+8.3
+delta.smc [TPD8] before=37.3 after=45.3 delta=+8.0
+delta.smc [TPD4] before=37.4 after=45.1 delta=+7.7
+delta.smc [TPD1] before=37.4 after=44.7 delta=+7.3
+delta.smc [Tm0p] before=39.2 after=45.2 delta=+6.0
+delta.smc [TUVR] before=37.9 after=42.8 delta=+4.9
+delta.smc [TIED] before=36.1 after=40.9 delta=+4.8
+delta.smc [Tm1p] before=36.8 after=41.2 delta=+4.3
+delta.smc [TVN0] before=31.0 after=35.2 delta=+4.3
+delta.smc [TH0b] before=30.5 after=34.6 delta=+4.2
+delta.smc [TH0x] before=30.5 after=34.6 delta=+4.2
+delta.smc [TH0a] before=30.4 after=34.5 delta=+4.1
+delta.smc [Ta0p] before=36.2 after=40.3 delta=+4.0
+delta.smc [TPSD] before=32.2 after=33.2 delta=+1.0
+delta.smc [TVS1] before=28.7 after=28.9 delta=+0.3
+delta.smc [TVS0] before=29.4 after=29.5 delta=+0.2
+delta.smc [TR2d] before=29.3 after=29.5 delta=+0.1
+delta.smc [TPDF] before=0.0 after=0.0 delta=+0.0
+delta.smc [TR0Z] before=51.8 after=51.8 delta=+0.0
+delta.smc [TRDF] before=0.0 after=0.0 delta=+0.0
+delta.smc [TTDF] before=0.0 after=0.0 delta=+0.0
+delta.smc [TVMD] before=0.0 after=0.0 delta=+0.0
+delta.smc [TVmd] before=0.0 after=0.0 delta=+0.0
+delta.smc [Ta00] before=0.0 after=0.0 delta=+0.0
+delta.smc [Ta01] before=8.2 after=8.2 delta=+0.0
+delta.smc [Ta04] before=0.0 after=0.0 delta=+0.0
+delta.smc [Ta05] before=8.2 after=8.2 delta=+0.0
+delta.smc [Ta08] before=0.0 after=0.0 delta=+0.0
+delta.smc [Ta09] before=8.2 after=8.2 delta=+0.0
+delta.smc [Ta0K] before=0.0 after=0.0 delta=+0.0
+delta.smc [Ta0L] before=8.2 after=8.2 delta=+0.0
+delta.smc [Ta0O] before=0.0 after=0.0 delta=+0.0
+delta.smc [Ta0P] before=8.2 after=8.2 delta=+0.0
+delta.smc [Ta0R] before=0.0 after=0.0 delta=+0.0
+delta.smc [Ta0S] before=8.2 after=8.2 delta=+0.0
+delta.smc [Tp00] before=40.0 after=40.0 delta=+0.0
+delta.smc [Tp01] before=40.0 after=40.0 delta=+0.0
+delta.smc [Tp02] before=40.0 after=40.0 delta=+0.0
+delta.smc [Tp04] before=40.0 after=40.0 delta=+0.0
+delta.smc [Tp05] before=40.0 after=40.0 delta=+0.0
+delta.smc [Tp06] before=40.0 after=40.0 delta=+0.0
+delta.smc [Tp08] before=40.0 after=40.0 delta=+0.0
+delta.smc [Tp09] before=40.0 after=40.0 delta=+0.0
+delta.smc [Tp0A] before=40.0 after=40.0 delta=+0.0
+delta.smc [Tp0C] before=40.0 after=40.0 delta=+0.0
+delta.smc [Tp0D] before=40.0 after=40.0 delta=+0.0
+delta.smc [Tp0E] before=40.0 after=40.0 delta=+0.0
+delta.smc [Tp0G] before=40.0 after=40.0 delta=+0.0
+delta.smc [Tp0H] before=40.0 after=40.0 delta=+0.0
+delta.smc [Tp0I] before=40.0 after=40.0 delta=+0.0
+delta.smc [Tp0K] before=40.0 after=40.0 delta=+0.0
+delta.smc [Tp0L] before=40.0 after=40.0 delta=+0.0
+delta.smc [Tp0M] before=40.0 after=40.0 delta=+0.0
+delta.smc [Tp0O] before=40.0 after=40.0 delta=+0.0
+delta.smc [Tp0P] before=40.0 after=40.0 delta=+0.0
+delta.smc [Tp0Q] before=40.0 after=40.0 delta=+0.0
+delta.smc [Tp0S] before=40.0 after=40.0 delta=+0.0
+delta.smc [Tp0T] before=40.0 after=40.0 delta=+0.0
+delta.smc [Tp0U] before=40.0 after=40.0 delta=+0.0
+delta.smc [Tp0W] before=40.0 after=40.0 delta=+0.0
+delta.smc [Tp0X] before=40.0 after=40.0 delta=+0.0
+delta.smc [Tp0Y] before=40.0 after=40.0 delta=+0.0
+delta.smc [Tp0a] before=40.0 after=40.0 delta=+0.0
+delta.smc [Tp0b] before=40.0 after=40.0 delta=+0.0
+delta.smc [Tp0c] before=40.0 after=40.0 delta=+0.0
+delta.smc [Tp0d] before=40.0 after=40.0 delta=+0.0
+delta.smc [Tp0e] before=40.0 after=40.0 delta=+0.0
+delta.smc [Tp0f] before=40.0 after=40.0 delta=+0.0
+delta.smc [Tp0g] before=40.0 after=40.0 delta=+0.0
+delta.smc [Tp0i] before=40.0 after=40.0 delta=+0.0
+delta.smc [Tp0k] before=40.0 after=40.0 delta=+0.0
+delta.smc [Tp0l] before=40.0 after=40.0 delta=+0.0
+delta.smc [Tp0m] before=40.0 after=40.0 delta=+0.0
+delta.smc [Tp0n] before=40.0 after=40.0 delta=+0.0
+delta.smc [Tp0o] before=40.0 after=40.0 delta=+0.0
+delta.smc [Tp0q] before=40.0 after=40.0 delta=+0.0
+delta.smc [Tp0t] before=40.0 after=40.0 delta=+0.0
+delta.smc [Tp0u] before=40.0 after=40.0 delta=+0.0
+delta.smc [Tp0v] before=40.0 after=40.0 delta=+0.0
+delta.smc [Tp0w] before=40.0 after=40.0 delta=+0.0
+delta.smc [Tpx0] before=40.0 after=40.0 delta=+0.0
+delta.smc [Tpx1] before=40.0 after=40.0 delta=+0.0
+delta.smc [Tpx2] before=40.0 after=40.0 delta=+0.0
+delta.smc [Tpx3] before=40.0 after=40.0 delta=+0.0
+delta.smc [Tpx4] before=40.0 after=40.0 delta=+0.0
+delta.smc [Tpx5] before=40.0 after=40.0 delta=+0.0
+delta.smc [Tz11] before=0.0 after=0.0 delta=+0.0
+delta.smc [Tz12] before=0.0 after=0.0 delta=+0.0
+delta.smc [Tz13] before=0.0 after=0.0 delta=+0.0
+delta.smc [Tz14] before=0.0 after=0.0 delta=+0.0
+delta.smc [Tz15] before=0.0 after=0.0 delta=+0.0
+delta.smc [Tz16] before=0.0 after=0.0 delta=+0.0
+delta.smc [Tz17] before=0.0 after=0.0 delta=+0.0
+delta.smc [Tz18] before=0.0 after=0.0 delta=+0.0
+delta.smc [Tz1j] before=0.0 after=0.0 delta=+0.0
+delta.smc [TW0P] before=29.3 after=29.3 delta=-0.1
+delta.smc [TVA0] before=21.0 after=20.3 delta=-0.7
+delta.smc compared=273 of 273
+delta.hid [PMU tdev1] before=35.4 after=53.9 delta=+18.5
+delta.hid [PMU tdev1] before=35.4 after=53.7 delta=+18.3
+delta.hid [PMU tdev1] before=35.7 after=53.9 delta=+18.2
+delta.hid [PMU tdev4] before=35.1 after=53.3 delta=+18.2
+delta.hid [PMU tdev4] before=35.1 after=53.1 delta=+18.0
+delta.hid [PMU tdev4] before=35.3 after=53.1 delta=+17.8
+delta.hid [PMU tdev8] before=36.2 after=50.4 delta=+14.2
+delta.hid [PMU tdev8] before=35.9 after=50.0 delta=+14.1
+delta.hid [PMU tdev8] before=36.2 after=50.2 delta=+14.0
+delta.hid [PMU tdev6] before=34.9 after=47.4 delta=+12.5
+delta.hid [PMU tdev6] before=34.9 after=47.4 delta=+12.5
+delta.hid [PMU tdev6] before=34.8 after=47.2 delta=+12.4
+delta.hid [PMU tdie3] before=36.2 after=46.6 delta=+10.4
+delta.hid [PMU tdie3] before=36.6 after=46.8 delta=+10.2
+delta.hid [PMU tdie8] before=37.3 after=47.5 delta=+10.2
+delta.hid [PMU tdie3] before=36.4 after=46.5 delta=+10.2
+delta.hid [PMU tdie8] before=37.4 after=47.2 delta=+9.8
+delta.hid [PMU tdie14] before=37.2 after=46.8 delta=+9.7
+delta.hid [PMU tdie8] before=37.3 after=47.0 delta=+9.7
+delta.hid [PMU tdie10] before=36.2 after=45.9 delta=+9.7
+delta.hid [PMU tdie10] before=36.2 after=45.8 delta=+9.6
+delta.hid [PMU tdie10] before=36.6 after=46.1 delta=+9.5
+delta.hid [PMU tdie4] before=36.5 after=46.0 delta=+9.4
+delta.hid [PMU tdie14] before=37.2 after=46.7 delta=+9.4
+delta.hid [PMU tdie13] before=37.0 after=46.3 delta=+9.3
+delta.hid [PMU tdie14] before=37.3 after=46.6 delta=+9.3
+delta.hid [PMU tdie1] before=36.8 after=46.0 delta=+9.2
+delta.hid [PMU tdie11] before=37.2 after=46.4 delta=+9.2
+delta.hid [PMU tdie9] before=37.2 after=46.4 delta=+9.2
+delta.hid [PMU tdie9] before=37.0 after=46.1 delta=+9.1
+delta.hid [PMU tdie4] before=36.4 after=45.6 delta=+9.1
+delta.hid [PMU tdie13] before=37.2 after=46.4 delta=+9.1
+delta.hid [PMU tdie11] before=37.1 after=46.2 delta=+9.1
+delta.hid [PMU tdie9] before=37.0 after=46.0 delta=+9.0
+delta.hid [PMU tdie12] before=37.2 after=46.3 delta=+9.0
+delta.hid [PMU tdie12] before=37.6 after=46.7 delta=+9.0
+delta.hid [PMU tdie1] before=37.2 after=46.0 delta=+8.9
+delta.hid [PMU tdie1] before=36.9 after=45.7 delta=+8.8
+delta.hid [PMU tdie13] before=37.1 after=45.9 delta=+8.8
+delta.hid [PMU tdie6] before=38.4 after=47.1 delta=+8.7
+delta.hid [PMU tdie5] before=37.4 after=46.0 delta=+8.6
+delta.hid [PMU tdie5] before=37.6 after=46.2 delta=+8.6
+delta.hid [PMU tdie4] before=36.8 after=45.4 delta=+8.6
+delta.hid [PMU tdie12] before=37.9 after=46.3 delta=+8.4
+delta.hid [PMU tdie5] before=37.6 after=46.0 delta=+8.3
+delta.hid [PMU tdie6] before=38.3 after=46.6 delta=+8.3
+delta.hid [PMU tdie11] before=37.5 after=45.8 delta=+8.3
+delta.hid [PMU tdie7] before=38.2 after=46.4 delta=+8.2
+delta.hid [PMU tdie7] before=38.2 after=46.4 delta=+8.2
+delta.hid [PMU tdie7] before=38.2 after=46.3 delta=+8.1
+delta.hid [PMU tdie2] before=37.0 after=45.0 delta=+8.0
+delta.hid [PMU tdie2] before=36.8 after=44.7 delta=+7.9
+delta.hid [PMU tdie6] before=38.4 after=46.4 delta=+7.9
+delta.hid [PMU tdie2] before=37.1 after=44.9 delta=+7.8
+delta.hid [PMU tdev5] before=39.1 after=45.5 delta=+6.4
+delta.hid [PMU tdev5] before=39.0 after=45.3 delta=+6.3
+delta.hid [PMU tdev5] before=39.1 after=45.1 delta=+6.1
+delta.hid [PMU tdev7] before=37.5 after=43.1 delta=+5.6
+delta.hid [PMU tdev7] before=37.3 after=42.7 delta=+5.3
+delta.hid [PMU tdev7] before=38.0 after=43.1 delta=+5.1
+delta.hid [PMU tdev3] before=35.7 after=40.5 delta=+4.9
+delta.hid [PMU tdev3] before=36.1 after=40.5 delta=+4.4
+delta.hid [PMU tdev3] before=36.4 after=40.8 delta=+4.4
+delta.hid [NAND CH0 temp] before=31.0 after=34.0 delta=+3.0
+delta.hid [PMU tdev2] before=-9202.9 after=-9201.1 delta=+1.8
+delta.hid [PMU tcal] before=51.8 after=51.8 delta=+0.0
+delta.hid [PMU tcal] before=51.8 after=51.8 delta=+0.0
+delta.hid [PMU tdev2] before=-9201.1 after=-9201.1 delta=+0.0
+delta.hid [PMU tcal] before=51.8 after=51.8 delta=+0.0
+delta.hid [PMU tdev2] before=-9201.1 after=-9201.1 delta=+0.0
+delta.hid compared=70 of 70
+smc.family 10sAfterLoad Tp keys=102 below10=0 exactly40=102 hottest=40.0
+smc.family 10sAfterLoad Te keys=10 below10=0 exactly40=0 hottest=63.6
+smc.family 10sAfterLoad Tg keys=22 below10=0 exactly40=0 hottest=61.6
+smc.family 10sAfterLoad TCMb=61.6
+smc.family 10sAfterLoad TCMz=63.6
+# done

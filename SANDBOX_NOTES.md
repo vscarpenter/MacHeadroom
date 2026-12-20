@@ -509,3 +509,49 @@ the host with a temporary exception for read-only access to `/`. The
 registry reads do not pass through it, so the tests are sound proof for
 them. The volume values are file-backed, so for those the probe above,
 signed with only the app-sandbox entitlement, is the proof.
+
+## CPU and GPU temperature spike (December 20, 2026)
+
+Question: can the app show CPU and GPU temperature, and in which
+edition? The probe, its transcripts, and the full results live in
+[`Evidence/temperature-spike/`](Evidence/temperature-spike/). Measured
+on macOS 27.3 (26C62), Mac16,11, Apple M4 Pro.
+
+Readable by an unsandboxed process, with no entitlement:
+
+- The SMC, through `IOServiceOpen` on `AppleSMCKeysEndpoint`. It holds
+  1,728 keys. The `Tp`, `Te`, and `Tg` families are the performance
+  cores, the efficiency cores, and the GPU.
+- Under a 30-second CPU load the `Tp` keys rose 23.6 °C on average.
+  Under a 45-second Metal load at 99% utilization the `Tg` keys rose
+  44.1 °C and the hottest reached 86.7 °C.
+- A read costs about 185 microseconds a key.
+
+Not usable:
+
+- The `Tp` keys while their cores sleep. They read below 10 or exactly
+  40.0, so the reading drops those values.
+- The private HID temperature sensors. All 70 are named `PMU tdie`,
+  `PMU tdev`, `PMU tcal`, or `NAND CH0 temp`, and a sweep costs 93 ms.
+
+Denied under the App Sandbox:
+
+- Opening the SMC. `IOServiceOpen` returned `0xe00002e2`
+  (`kIOReturnNotPermitted`) inside the sandboxed test host, signed
+  Apple Development, on the same Mac and day.
+
+The probe did not measure this. Its sandboxed bundle died with SIGTRAP
+before `main()` in every run, signed ad hoc, and the cause was not
+found. `TemperatureLiveTests.sandboxDeniesOpen` made the measurement
+and repeats it on every run. The host's extra entitlements cover file
+reads, not user clients, so its answer holds for the shipping sandbox.
+It matches the November 13 rule: the SMC read opens a user client.
+
+Consequence: CPU and GPU temperature are capability-gated to the
+unsandboxed Direct build, behind `TemperatureCapability`, the same rule
+as SSD health. Do not add them to the Mac App Store build.
+
+Caveats carried into the design: the key names are undocumented, and
+this spike measured one chip. A Mac whose SMC lacks these families shows
+no temperature. Stats lists M3 performance cores and GPU sensors under a
+`Tf` family that this build does not read.

@@ -12,7 +12,8 @@ editions from the same source: a paid, sandboxed Mac App Store edition
 (`com.vinnycarpenter.MacHeadroom`; RSS memory, Sparkle-free, no network, no
 quit UI, no SMART) and a free, unsandboxed Direct edition
 (`com.vinnycarpenter.SystemHeadroom.Direct`; physical-footprint memory,
-Sparkle updates, quit/force-quit controls, NVMe SMART health). The original
+Sparkle updates, quit/force-quit controls, NVMe SMART health, CPU and GPU
+temperature). The original
 build brief is `claude-code-prompt-menu-bar-monitor.md`; the sandbox
 constraints and why App Store memory means resident size (not
 `phys_footprint`) are documented with evidence in `SANDBOX_NOTES.md`.
@@ -75,6 +76,9 @@ logic fixture-testable:
   fixtures test: `GPUStatsParser`, `GPUDelta`, `VolumeClassifier`,
   `DiskActivityDelta`. `SamplerService` keeps the previous counters and
   computes the deltas with the same clock as the CPU delta.
+- `Sampling/TemperatureSampler.swift` reads CPU and GPU temperature
+  from the SMC, Direct build only. `TemperatureSelector` is its pure
+  half, and `SamplerService` paces the read.
 - `Grouping/` is pure — no syscalls, no AppKit. `GroupingEngine`
   resolves each process to an app via parent-pid ancestry, then
   " Helper" name-stripping, then standalone fallback.
@@ -166,6 +170,19 @@ logic fixture-testable:
   client. Drive health stays behind `DriveHealthCapability`, and only
   the unsandboxed Direct build reads it. Do not add SSD health or drive
   temperature to the Mac App Store build.
+- **CPU and GPU temperature come from three SMC key families.** `Tp`
+  (performance cores), `Te` (efficiency cores), and `Tg` (GPU), measured
+  on an M4 Pro on Dec 20, 2026 (`Evidence/temperature-spike/`). A `Tp`
+  key reads below 10 or exactly 40.0 while its cores sleep, so
+  `TemperatureSelector` drops those values; do not "fix" the 40.0 rule.
+  The reading is the hottest key, which is the higher of each sensor's
+  variants. The private HID sensors hold no CPU or GPU name and cost
+  93 ms a sweep. The SMC read opens a user client, and the sandbox
+  refuses it with `kIOReturnNotPermitted` (`TemperatureLiveTests` checks
+  on every run), so it stays behind `TemperatureCapability` and only the
+  Direct build makes it. One read
+  is about 25 ms, so `SamplerService` runs it at most once per 4
+  seconds, on full ticks only.
 - **Two drive reads are paced, not per-tick.** Finder's free-space
   figure (`volumeAvailableCapacityForImportantUsage`) measured about
   11 ms a call, and SMART opens a user client on the drive.
@@ -174,7 +191,8 @@ logic fixture-testable:
   and 5,000 sweeps in a scratch harness leaked no memory or Mach ports.
 - **The bridging header is `Sampling/BridgingHeader.h`,** set in
   `Shared.xcconfig` and in both test configurations. It includes
-  `PortTableABI.h` (layouts untouched) and `NVMeSMARTBridge.h`.
+  `PortTableABI.h` (layouts untouched), `NVMeSMARTBridge.h`, and
+  `SMCBridge.h`.
 
 ## Verifying UI changes on this machine
 

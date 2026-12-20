@@ -78,6 +78,7 @@ private struct UsedShareBar: View {
 
 struct GPUPaneView: View {
   let store: MonitorStore
+  @Environment(\.locale) private var locale
 
   var body: some View {
     switch GPUPresentation.paneState(gpu: store.gpu, hasSampled: store.lastUpdated != nil) {
@@ -89,7 +90,8 @@ struct GPUPaneView: View {
       if let gpu = store.gpu {
         ForEach(
           GPUPresentation.statRows(
-            gpu, installedMemoryBytes: store.systemSummary.memoryTotalBytes)
+            gpu, installedMemoryBytes: store.systemSummary.memoryTotalBytes,
+            temperatureCelsius: store.temperature?.gpuCelsius, locale: locale)
         ) { row in
           StatRowView(row: row)
         }

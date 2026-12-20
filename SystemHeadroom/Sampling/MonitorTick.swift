@@ -75,6 +75,9 @@ struct MonitorTick: Sendable, Equatable {
   let diskActivity: [String: DiskActivity]
   /// Always empty in the sandboxed build, which may not read SMART.
   let driveHealth: [DriveHealth]
+  /// nil in the sandboxed build, which may not read the SMC, and on a
+  /// Mac whose SMC holds no temperature key.
+  var temperature: TemperatureReading? = nil
   /// Which portion of the system this tick collected; the store merges
   /// narrower background ticks without wiping fields from the last full tick.
   var scope: SamplingScope = .full

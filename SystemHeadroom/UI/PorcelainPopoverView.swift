@@ -89,11 +89,8 @@ struct PorcelainPopoverView: View {
     switch selectedTab {
     case .cpu:
       guard hasSampled else { return HardwarePaneState.waitingDetail }
-      let cpu = ValueFormatting.percent(store.systemSummary.cpuPercent)
-      guard store.systemSummary.memoryTotalBytes > 0 else { return "\(cpu) in use" }
-      return "\(cpu) in use · "
-        + "\(ValueFormatting.bytes(store.systemSummary.memoryUsedBytes)) of "
-        + ValueFormatting.bytes(store.systemSummary.memoryTotalBytes)
+      return CPUPresentation.usageDetail(
+        store.systemSummary, temperatureCelsius: store.temperature?.cpuCelsius, locale: locale)
     case .memory:
       guard hasSampled else { return HardwarePaneState.waitingDetail }
       guard store.systemSummary.memoryTotalBytes > 0 else {
@@ -282,7 +279,8 @@ struct PorcelainPopoverView: View {
       if let gpu = store.gpu {
         statRows(
           GPUPresentation.statRows(
-            gpu, installedMemoryBytes: store.systemSummary.memoryTotalBytes))
+            gpu, installedMemoryBytes: store.systemSummary.memoryTotalBytes,
+            temperatureCelsius: store.temperature?.gpuCelsius, locale: locale))
         sectionLabel("Top GPU apps")
         gpuRanking(for: gpu)
       }

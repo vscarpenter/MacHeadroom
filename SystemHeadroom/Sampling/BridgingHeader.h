@@ -2,3 +2,4 @@
 // states its own reason to exist; this file only gathers them.
 #include "PortTableABI.h"
 #include "NVMeSMARTBridge.h"
+#include "SMCBridge.h"
