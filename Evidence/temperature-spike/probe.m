@@ -476,8 +476,13 @@ int main(int argc, const char *argv[]) {
         burn ? @"every core busy" : @"no load from the probe");
       NSArray<NSNumber *> *smcBefore = smc ? smcSnapshot() : nil;
       NSArray<NSNumber *> *hidBefore = hid ? hidSnapshot() : nil;
-      if (burn) burnCPU(deltaSeconds);
-      else sleep((unsigned)deltaSeconds);
+      if (burn) {
+        burnCPU(deltaSeconds);
+      } else {
+        // stderr reaches the terminal even when stdout is a transcript.
+        fprintf(stderr, ">>> start the load now; reading again in %d s\n", deltaSeconds);
+        sleep((unsigned)deltaSeconds);
+      }
       if (smc) printDeltas(@"delta.smc", smcNames(), smcBefore, smcSnapshot());
       if (hid) printDeltas(@"delta.hid", gHIDNames, hidBefore, hidSnapshot());
     }

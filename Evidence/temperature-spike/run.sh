@@ -5,7 +5,11 @@
 #
 #   ./run.sh                              idle reading
 #   LABEL=cpu ./run.sh --delta 30 --burn  what rises with every core busy
-#   LABEL=gpu ./run.sh --delta 30         start a GPU-heavy app first
+#   LABEL=gpu ./run.sh --delta 45         start a GPU load when the probe says so
+#
+# A delta run prints "start the load now" on the terminal at the moment it
+# takes its first reading. The load must start then, not before, or both
+# readings are warm.
 #
 # IDENTITY picks the signing identity. The default is ad-hoc ("-"); pass
 # "Developer ID Application: ..." or "Apple Development: ..." to match a
@@ -48,8 +52,19 @@ run_bundle() {
   local name="$1" transcript="$2"
   shift 2
   echo "== $name -> $transcript"
-  "$BUILD/$name.app/Contents/MacOS/probe" "$@" > "$transcript" \
-    || echo "probe exited with status $?" >> "$transcript"
+  local status=0
+  "$BUILD/$name.app/Contents/MacOS/probe" "$@" > "$transcript" || status=$?
+  if [ "$status" -ne 0 ]; then
+    echo "probe exited with status $status" | tee -a "$transcript"
+    # A crash before main() leaves its reason only in the crash report.
+    sleep 3
+    local report
+    report="$(ls -t "$HOME"/Library/Logs/DiagnosticReports/probe-*.ips 2>/dev/null | head -1 || true)"
+    if [ -n "$report" ]; then
+      echo "crash report: $report" | tee -a "$transcript"
+      grep -E '"(asi|exception|termination)" *:' "$report" | tee -a "$transcript" || true
+    fi
+  fi
   grep -E '^(# |smc\.open|smc\.keyCount|smc\.stats M|smc\.sweep|hid temperatureServices|hid sensorsWithValue|hid\.sweep|hid client)' "$transcript" || true
 }
 
