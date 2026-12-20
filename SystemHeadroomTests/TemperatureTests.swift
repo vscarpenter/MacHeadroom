@@ -414,6 +414,7 @@ struct TemperatureLiveTests {
   /// The Direct-only gate rests on this denial. The spike's sandboxed
   /// probe crashed before it could measure it, so the test host does:
   /// its extra entitlements cover file reads, not user clients.
+  /// Measured December 20, 2026: 0xe00002e2, kIOReturnNotPermitted.
   @Test(
     "The App Sandbox denies the SMC user client",
     .enabled(

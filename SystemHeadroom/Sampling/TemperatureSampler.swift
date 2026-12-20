@@ -3,8 +3,8 @@ import IOKit
 import os
 
 /// Whether this build may read CPU and GPU temperature. The read opens
-/// the AppleSMC user client, and the App Sandbox denies user clients
-/// (SANDBOX_NOTES.md, December 20, 2026). Like drive health, the answer
+/// the AppleSMC user client, and the App Sandbox denies that with
+/// kIOReturnNotPermitted (SANDBOX_NOTES.md, December 20, 2026). Like drive health, the answer
 /// comes from our own code signature: a sandboxed build never attempts
 /// the read and never shows a temperature.
 enum TemperatureCapability: Sendable, Equatable {

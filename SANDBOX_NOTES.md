@@ -534,13 +534,18 @@ Not usable:
 - The private HID temperature sensors. All 70 are named `PMU tdie`,
   `PMU tdev`, `PMU tcal`, or `NAND CH0 temp`, and a sweep costs 93 ms.
 
-The sandbox was not measured by the probe. Its sandboxed bundle died
-with SIGTRAP before `main()` in every run, signed ad hoc, and the cause
-was not found. The rule from November 13 predicts the result: the SMC
-read opens a user client. `TemperatureLiveTests.sandboxDeniesOpen` asks
-the question inside the sandboxed test host on every run. The host's
-extra entitlements cover file reads, not user clients, so its answer
-holds for the shipping sandbox.
+Denied under the App Sandbox:
+
+- Opening the SMC. `IOServiceOpen` returned `0xe00002e2`
+  (`kIOReturnNotPermitted`) inside the sandboxed test host, signed
+  Apple Development, on the same Mac and day.
+
+The probe did not measure this. Its sandboxed bundle died with SIGTRAP
+before `main()` in every run, signed ad hoc, and the cause was not
+found. `TemperatureLiveTests.sandboxDeniesOpen` made the measurement
+and repeats it on every run. The host's extra entitlements cover file
+reads, not user clients, so its answer holds for the shipping sandbox.
+It matches the November 13 rule: the SMC read opens a user client.
 
 Consequence: CPU and GPU temperature are capability-gated to the
 unsandboxed Direct build, behind `TemperatureCapability`, the same rule

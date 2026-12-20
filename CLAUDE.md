@@ -177,8 +177,10 @@ logic fixture-testable:
   `TemperatureSelector` drops those values; do not "fix" the 40.0 rule.
   The reading is the hottest key, which is the higher of each sensor's
   variants. The private HID sensors hold no CPU or GPU name and cost
-  93 ms a sweep. The SMC read opens a user client, so it stays behind
-  `TemperatureCapability` and only the Direct build makes it. One read
+  93 ms a sweep. The SMC read opens a user client, and the sandbox
+  refuses it with `kIOReturnNotPermitted` (`TemperatureLiveTests` checks
+  on every run), so it stays behind `TemperatureCapability` and only the
+  Direct build makes it. One read
   is about 25 ms, so `SamplerService` runs it at most once per 4
   seconds, on full ticks only.
 - **Two drive reads are paced, not per-tick.** Finder's free-space

@@ -4,9 +4,9 @@
 // in Evidence/temperature-spike/ ran it on an M4 Pro on December 20, 2026.
 //
 // Calling HeadroomSMCOpen opens a user client. The App Sandbox denies
-// that for the other user clients this app has tried (SANDBOX_NOTES.md,
-// November 13, 2026), so only the unsandboxed Direct build calls it.
-// TemperatureCapability is the gate.
+// it with kIOReturnNotPermitted (SANDBOX_NOTES.md, December 20, 2026),
+// so only the unsandboxed Direct build calls it. TemperatureCapability
+// is the gate.
 #ifndef SMC_BRIDGE_H
 #define SMC_BRIDGE_H
 

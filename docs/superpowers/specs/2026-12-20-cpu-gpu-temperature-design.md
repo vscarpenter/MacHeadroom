@@ -16,7 +16,8 @@ measured every rule in this design on an M4 Pro first
 (`Evidence/temperature-spike/spike-results.md`).
 
 The Mac App Store edition shows no temperature. Reading the SMC opens a
-user client, and the App Sandbox denies user clients. This is the same
+user client, and the App Sandbox denies it: `IOServiceOpen` returned
+`kIOReturnNotPermitted` in the sandboxed test host. This is the same
 split as SSD health.
 
 This replaces one non-goal of the November 13 GPU and Drives design,
@@ -136,7 +137,10 @@ Changed:
   reading between 10 and 130 °C, and the test prints the read time.
 - Live, sandboxed host only: opening the SMC fails. The spike's
   sandboxed probe crashed before `main()`, so this test is the
-  measurement the gate rests on.
+  measurement the gate rests on. First run: `0xe00002e2`.
+- Live, unsandboxed host, first run on the M4 Pro: CPU 78.3 °C and GPU
+  50.2 °C just after a build, 28 ms for the first read and 22 ms for
+  the second.
 
 ## Help
 
