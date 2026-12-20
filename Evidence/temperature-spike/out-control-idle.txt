@@ -1,0 +1,371 @@
+# probe pid=23293 sandboxContainerEnv=(unset)
+# home=/Users/vinnycarpenter
+# model=Mac16,11 chip=Apple M4 Pro os=Version 27.3 (Build 26C62)
+# thermalState=0 (0 nominal, 1 fair, 2 serious, 3 critical)
+## SMC (AppleSMC user client)
+smc.match kr=0x0
+smc.open class=AppleSMCKeysEndpoint kr=0x0 OPEN ms=0.03
+smc.keyCount 1728
+smc.enumerate ms=6.2 temperatureKeys=273 unreadableIndexes=0
+smc.key TCMb type=[flt ] size=4 value=40.42
+smc.key TCMz type=[flt ] size=4 value=43.59
+smc.key TH0a type=[flt ] size=4 value=29.83
+smc.key TH0b type=[flt ] size=4 value=29.87
+smc.key TH0p type=[flt ] size=4 value=34.20
+smc.key TH0x type=[flt ] size=4 value=29.87
+smc.key TIED type=[flt ] size=4 value=35.61
+smc.key TMIA type=[flt ] size=4 value=34.74
+smc.key TMIB type=[flt ] size=4 value=34.56
+smc.key TMVR type=[flt ] size=4 value=34.77
+smc.key TNwC type=[flt ] size=4 value=32.76
+smc.key TPCP type=[flt ] size=4 value=33.46
+smc.key TPD0 type=[flt ] size=4 value=35.49
+smc.key TPD1 type=[flt ] size=4 value=35.89
+smc.key TPD2 type=[flt ] size=4 value=35.49
+smc.key TPD3 type=[flt ] size=4 value=35.57
+smc.key TPD4 type=[flt ] size=4 value=36.61
+smc.key TPD5 type=[flt ] size=4 value=37.09
+smc.key TPD6 type=[flt ] size=4 value=37.25
+smc.key TPD7 type=[flt ] size=4 value=36.69
+smc.key TPD8 type=[flt ] size=4 value=36.13
+smc.key TPD9 type=[flt ] size=4 value=35.01
+smc.key TPDA type=[flt ] size=4 value=36.21
+smc.key TPDB type=[flt ] size=4 value=36.61
+smc.key TPDC type=[flt ] size=4 value=36.53
+smc.key TPDD type=[flt ] size=4 value=36.77
+smc.key TPDE type=[flt ] size=4 value=35.81
+smc.key TPDF type=[flt ] size=4 value=0.00
+smc.key TPDG type=[flt ] size=4 value=36.45
+smc.key TPDX type=[flt ] size=4 value=37.25
+smc.key TPMP type=[flt ] size=4 value=35.33
+smc.key TPSD type=[flt ] size=4 value=31.46
+smc.key TPSP type=[flt ] size=4 value=33.46
+smc.key TR0Z type=[ioft] size=8 value=51.82
+smc.key TR1d type=[ioft] size=8 value=33.46
+smc.key TR2d type=[ioft] size=8 value=28.78
+smc.key TRD0 type=[flt ] size=4 value=32.61
+smc.key TRD1 type=[flt ] size=4 value=32.45
+smc.key TRD2 type=[flt ] size=4 value=32.29
+smc.key TRD3 type=[flt ] size=4 value=32.37
+smc.key TRD4 type=[flt ] size=4 value=33.01
+smc.key TRD5 type=[flt ] size=4 value=33.25
+smc.key TRD6 type=[flt ] size=4 value=33.57
+smc.key TRD7 type=[flt ] size=4 value=33.01
+smc.key TRD8 type=[flt ] size=4 value=31.97
+smc.key TRD9 type=[flt ] size=4 value=32.05
+smc.key TRDA type=[flt ] size=4 value=33.17
+smc.key TRDB type=[flt ] size=4 value=33.41
+smc.key TRDC type=[flt ] size=4 value=33.25
+smc.key TRDD type=[flt ] size=4 value=33.09
+smc.key TRDE type=[flt ] size=4 value=33.01
+smc.key TRDF type=[flt ] size=4 value=0.00
+smc.key TRDG type=[flt ] size=4 value=32.53
+smc.key TRDX type=[flt ] size=4 value=33.57
+smc.key TSCE type=[flt ] size=4 value=33.82
+smc.key TSCW type=[flt ] size=4 value=34.26
+smc.key TTD0 type=[flt ] size=4 value=33.41
+smc.key TTD1 type=[flt ] size=4 value=33.01
+smc.key TTD2 type=[flt ] size=4 value=32.77
+smc.key TTD3 type=[flt ] size=4 value=32.61
+smc.key TTD4 type=[flt ] size=4 value=33.17
+smc.key TTD5 type=[flt ] size=4 value=34.45
+smc.key TTD6 type=[flt ] size=4 value=33.81
+smc.key TTD7 type=[flt ] size=4 value=34.05
+smc.key TTD8 type=[flt ] size=4 value=33.17
+smc.key TTD9 type=[flt ] size=4 value=33.09
+smc.key TTDA type=[flt ] size=4 value=32.85
+smc.key TTDB type=[flt ] size=4 value=33.49
+smc.key TTDC type=[flt ] size=4 value=33.89
+smc.key TTDD type=[flt ] size=4 value=33.49
+smc.key TTDE type=[flt ] size=4 value=33.01
+smc.key TTDF type=[flt ] size=4 value=0.00
+smc.key TTDG type=[flt ] size=4 value=33.65
+smc.key TTDX type=[flt ] size=4 value=34.45
+smc.key TUVR type=[flt ] size=4 value=36.87
+smc.key TUVS type=[flt ] size=4 value=33.90
+smc.key TVA0 type=[flt ] size=4 value=20.99
+smc.key TVD0 type=[flt ] size=4 value=40.42
+smc.key TVMD type=[flt ] size=4 value=0.00
+smc.key TVN0 type=[flt ] size=4 value=30.14
+smc.key TVS0 type=[flt ] size=4 value=28.84
+smc.key TVS1 type=[flt ] size=4 value=28.15
+smc.key TVmd type=[flt ] size=4 value=0.00
+smc.key TW0P type=[flt ] size=4 value=28.78
+smc.key Ta00 type=[flt ] size=4 value=0.00
+smc.key Ta01 type=[flt ] size=4 value=8.20
+smc.key Ta04 type=[flt ] size=4 value=0.00
+smc.key Ta05 type=[flt ] size=4 value=8.20
+smc.key Ta08 type=[flt ] size=4 value=0.00
+smc.key Ta09 type=[flt ] size=4 value=8.20
+smc.key Ta0K type=[flt ] size=4 value=0.00
+smc.key Ta0L type=[flt ] size=4 value=8.20
+smc.key Ta0O type=[flt ] size=4 value=0.00
+smc.key Ta0P type=[flt ] size=4 value=8.20
+smc.key Ta0R type=[flt ] size=4 value=0.00
+smc.key Ta0S type=[flt ] size=4 value=8.20
+smc.key Ta0p type=[flt ] size=4 value=35.12
+smc.key Te04 type=[flt ] size=4 value=34.11
+smc.key Te05 type=[flt ] size=4 value=39.91
+smc.key Te06 type=[flt ] size=4 value=43.59
+smc.key Te0R type=[flt ] size=4 value=34.08
+smc.key Te0S type=[flt ] size=4 value=39.68
+smc.key Te0T type=[flt ] size=4 value=42.48
+smc.key Tex0 type=[flt ] size=4 value=38.11
+smc.key Tex1 type=[flt ] size=4 value=43.59
+smc.key Tex2 type=[flt ] size=4 value=38.08
+smc.key Tex3 type=[flt ] size=4 value=42.48
+smc.key TfC0 type=[flt ] size=4 value=32.62
+smc.key TfC1 type=[flt ] size=4 value=33.58
+smc.key TfC2 type=[flt ] size=4 value=35.66
+smc.key TfC3 type=[flt ] size=4 value=34.49
+smc.key TfC4 type=[flt ] size=4 value=34.15
+smc.key Tg04 type=[flt ] size=4 value=33.96
+smc.key Tg05 type=[flt ] size=4 value=40.36
+smc.key Tg0K type=[flt ] size=4 value=33.67
+smc.key Tg0L type=[flt ] size=4 value=33.67
+smc.key Tg0R type=[flt ] size=4 value=34.10
+smc.key Tg0S type=[flt ] size=4 value=40.30
+smc.key Tg0X type=[flt ] size=4 value=33.82
+smc.key Tg0Y type=[flt ] size=4 value=40.22
+smc.key Tg0d type=[flt ] size=4 value=34.01
+smc.key Tg0e type=[flt ] size=4 value=34.01
+smc.key Tg0j type=[flt ] size=4 value=33.91
+smc.key Tg0k type=[flt ] size=4 value=40.31
+smc.key Tg0y type=[flt ] size=4 value=34.02
+smc.key Tg0z type=[flt ] size=4 value=40.42
+smc.key Tg1E type=[flt ] size=4 value=33.94
+smc.key Tg1F type=[flt ] size=4 value=33.94
+smc.key Tg1U type=[flt ] size=4 value=33.31
+smc.key Tg1V type=[flt ] size=4 value=39.71
+smc.key Tg1c type=[flt ] size=4 value=34.11
+smc.key Tg1d type=[flt ] size=4 value=34.11
+smc.key Tg1k type=[flt ] size=4 value=34.02
+smc.key Tg1l type=[flt ] size=4 value=40.42
+smc.key Tm0p type=[flt ] size=4 value=38.30
+smc.key Tm1p type=[flt ] size=4 value=36.15
+smc.key Tp00 type=[flt ] size=4 value=-4.00
+smc.key Tp01 type=[flt ] size=4 value=2.30
+smc.key Tp02 type=[flt ] size=4 value=0.00
+smc.key Tp04 type=[flt ] size=4 value=-4.00
+smc.key Tp05 type=[flt ] size=4 value=1.50
+smc.key Tp06 type=[flt ] size=4 value=0.00
+smc.key Tp08 type=[flt ] size=4 value=-4.00
+smc.key Tp09 type=[flt ] size=4 value=2.30
+smc.key Tp0A type=[flt ] size=4 value=0.00
+smc.key Tp0C type=[flt ] size=4 value=-4.00
+smc.key Tp0D type=[flt ] size=4 value=1.50
+smc.key Tp0E type=[flt ] size=4 value=0.00
+smc.key Tp0G type=[flt ] size=4 value=-4.00
+smc.key Tp0H type=[flt ] size=4 value=2.30
+smc.key Tp0I type=[flt ] size=4 value=0.00
+smc.key Tp0K type=[flt ] size=4 value=-4.00
+smc.key Tp0L type=[flt ] size=4 value=1.50
+smc.key Tp0M type=[flt ] size=4 value=0.00
+smc.key Tp0O type=[flt ] size=4 value=-4.00
+smc.key Tp0P type=[flt ] size=4 value=2.30
+smc.key Tp0Q type=[flt ] size=4 value=0.00
+smc.key Tp0S type=[flt ] size=4 value=-4.00
+smc.key Tp0T type=[flt ] size=4 value=1.50
+smc.key Tp0U type=[flt ] size=4 value=0.00
+smc.key Tp0W type=[flt ] size=4 value=40.00
+smc.key Tp0X type=[flt ] size=4 value=40.00
+smc.key Tp0Y type=[flt ] size=4 value=40.00
+smc.key Tp0a type=[flt ] size=4 value=-4.00
+smc.key Tp0b type=[flt ] size=4 value=1.50
+smc.key Tp0c type=[flt ] size=4 value=0.00
+smc.key Tp0d type=[flt ] size=4 value=-4.00
+smc.key Tp0e type=[flt ] size=4 value=2.30
+smc.key Tp0f type=[flt ] size=4 value=0.00
+smc.key Tp0g type=[flt ] size=4 value=-4.00
+smc.key Tp0i type=[flt ] size=4 value=1.50
+smc.key Tp0k type=[flt ] size=4 value=0.00
+smc.key Tp0l type=[flt ] size=4 value=-4.00
+smc.key Tp0m type=[flt ] size=4 value=5.20
+smc.key Tp0n type=[flt ] size=4 value=0.00
+smc.key Tp0o type=[flt ] size=4 value=-4.00
+smc.key Tp0q type=[flt ] size=4 value=5.20
+smc.key Tp0t type=[flt ] size=4 value=0.00
+smc.key Tp0u type=[flt ] size=4 value=-4.00
+smc.key Tp0v type=[flt ] size=4 value=5.20
+smc.key Tp0w type=[flt ] size=4 value=0.00
+smc.key Tp1i type=[flt ] size=4 value=-4.00
+smc.key Tp1j type=[flt ] size=4 value=2.30
+smc.key Tp1k type=[flt ] size=4 value=0.00
+smc.key Tp1m type=[flt ] size=4 value=-4.00
+smc.key Tp1n type=[flt ] size=4 value=1.50
+smc.key Tp1o type=[flt ] size=4 value=0.00
+smc.key Tp1q type=[flt ] size=4 value=-4.00
+smc.key Tp1t type=[flt ] size=4 value=2.30
+smc.key Tp1u type=[flt ] size=4 value=0.00
+smc.key Tp1v type=[flt ] size=4 value=-4.00
+smc.key Tp1w type=[flt ] size=4 value=1.50
+smc.key Tp1x type=[flt ] size=4 value=0.00
+smc.key Tp1y type=[flt ] size=4 value=-4.00
+smc.key Tp1z type=[flt ] size=4 value=2.30
+smc.key Tp20 type=[flt ] size=4 value=0.00
+smc.key Tp21 type=[flt ] size=4 value=-4.00
+smc.key Tp22 type=[flt ] size=4 value=1.50
+smc.key Tp23 type=[flt ] size=4 value=0.00
+smc.key Tp24 type=[flt ] size=4 value=-4.00
+smc.key Tp25 type=[flt ] size=4 value=2.30
+smc.key Tp26 type=[flt ] size=4 value=0.00
+smc.key Tp27 type=[flt ] size=4 value=-4.00
+smc.key Tp28 type=[flt ] size=4 value=1.50
+smc.key Tp29 type=[flt ] size=4 value=0.00
+smc.key Tp2A type=[flt ] size=4 value=-4.00
+smc.key Tp2B type=[flt ] size=4 value=2.30
+smc.key Tp2C type=[flt ] size=4 value=0.00
+smc.key Tp2D type=[flt ] size=4 value=-4.00
+smc.key Tp2E type=[flt ] size=4 value=1.50
+smc.key Tp2G type=[flt ] size=4 value=0.00
+smc.key Tp2I type=[flt ] size=4 value=-4.00
+smc.key Tp2J type=[flt ] size=4 value=2.30
+smc.key Tp2K type=[flt ] size=4 value=0.00
+smc.key Tp2L type=[flt ] size=4 value=-4.00
+smc.key Tp2M type=[flt ] size=4 value=1.50
+smc.key Tp2N type=[flt ] size=4 value=0.00
+smc.key Tp2O type=[flt ] size=4 value=-4.00
+smc.key Tp2Q type=[flt ] size=4 value=5.20
+smc.key Tp2R type=[flt ] size=4 value=0.00
+smc.key Tp2S type=[flt ] size=4 value=-4.00
+smc.key Tp2T type=[flt ] size=4 value=5.20
+smc.key Tp2U type=[flt ] size=4 value=0.00
+smc.key Tp2V type=[flt ] size=4 value=-4.00
+smc.key Tp2W type=[flt ] size=4 value=5.20
+smc.key Tp2X type=[flt ] size=4 value=0.00
+smc.key Tpx0 type=[flt ] size=4 value=40.00
+smc.key Tpx1 type=[flt ] size=4 value=40.00
+smc.key Tpx2 type=[flt ] size=4 value=40.00
+smc.key Tpx3 type=[flt ] size=4 value=40.00
+smc.key Tpx4 type=[flt ] size=4 value=40.00
+smc.key Tpx5 type=[flt ] size=4 value=40.00
+smc.key Tpx8 type=[flt ] size=4 value=0.00
+smc.key Tpx9 type=[flt ] size=4 value=0.00
+smc.key TpxA type=[flt ] size=4 value=0.00
+smc.key TpxB type=[flt ] size=4 value=0.00
+smc.key TpxC type=[flt ] size=4 value=0.00
+smc.key TpxD type=[flt ] size=4 value=0.00
+smc.key Ts00 type=[flt ] size=4 value=34.29
+smc.key Ts01 type=[flt ] size=4 value=34.29
+smc.key Ts02 type=[flt ] size=4 value=34.61
+smc.key Ts04 type=[flt ] size=4 value=34.20
+smc.key Ts05 type=[flt ] size=4 value=34.20
+smc.key Ts06 type=[flt ] size=4 value=34.64
+smc.key Ts08 type=[flt ] size=4 value=33.91
+smc.key Ts09 type=[flt ] size=4 value=33.91
+smc.key Ts0A type=[flt ] size=4 value=34.41
+smc.key Ts0C type=[flt ] size=4 value=33.85
+smc.key Ts0D type=[flt ] size=4 value=33.85
+smc.key Ts0E type=[flt ] size=4 value=34.16
+smc.key Ts0G type=[flt ] size=4 value=34.08
+smc.key Ts0H type=[flt ] size=4 value=34.08
+smc.key Ts0I type=[flt ] size=4 value=34.31
+smc.key Ts0K type=[flt ] size=4 value=34.49
+smc.key Ts0L type=[flt ] size=4 value=34.49
+smc.key Ts0M type=[flt ] size=4 value=34.73
+smc.key Ts0O type=[flt ] size=4 value=34.45
+smc.key Ts0Q type=[flt ] size=4 value=34.45
+smc.key Ts0R type=[flt ] size=4 value=35.14
+smc.key Ts0T type=[flt ] size=4 value=34.02
+smc.key Ts0U type=[flt ] size=4 value=34.02
+smc.key Ts0W type=[flt ] size=4 value=34.22
+smc.key Tsx0 type=[flt ] size=4 value=34.49
+smc.key Tsx1 type=[flt ] size=4 value=35.14
+smc.key Tz11 type=[flt ] size=4 value=0.00
+smc.key Tz12 type=[flt ] size=4 value=0.00
+smc.key Tz13 type=[flt ] size=4 value=0.00
+smc.key Tz14 type=[flt ] size=4 value=0.00
+smc.key Tz15 type=[flt ] size=4 value=0.00
+smc.key Tz16 type=[flt ] size=4 value=0.00
+smc.key Tz17 type=[flt ] size=4 value=0.00
+smc.key Tz18 type=[flt ] size=4 value=0.00
+smc.key Tz1j type=[flt ] size=4 value=0.00
+## SMC keys against the Stats table
+smc.stats Intel CPU listed=6 present=0 plausible=0 hottest=nan mean=nan missing=[TC0D TC0E TC0F TC0H TC0P TCAD] implausible=[]
+smc.stats Intel GPU listed=5 present=0 plausible=0 hottest=nan mean=nan missing=[TCGC TG0D TGDD TG0H TG0P] implausible=[]
+smc.stats M1 CPU listed=10 present=10 plausible=1 hottest=40.0 mean=40.0 missing=[] implausible=[Tp09=2.3 Tp0T=1.5 Tp01=2.3 Tp05=1.5 Tp0D=1.5 Tp0H=2.3 Tp0L=1.5 Tp0P=2.3 Tp0b=1.5]
+smc.stats M1 GPU listed=4 present=2 plausible=2 hottest=40.4 mean=37.0 missing=[Tg0D Tg0T] implausible=[]
+smc.stats M2 CPU listed=12 present=8 plausible=1 hottest=40.0 mean=40.0 missing=[Tp1h Tp1p Tp1l Tp0j] implausible=[Tp1t=2.3 Tp01=2.3 Tp05=1.5 Tp09=2.3 Tp0D=1.5 Tp0b=1.5 Tp0f=0.0]
+smc.stats M2 GPU listed=2 present=1 plausible=1 hottest=33.9 mean=33.9 missing=[Tg0f] implausible=[]
+smc.stats M3 CPU listed=16 present=2 plausible=2 hottest=39.9 mean=39.8 missing=[Te0L Te0P Tf04 Tf09 Tf0A Tf0B Tf0D Tf0E Tf44 Tf49 Tf4A Tf4B Tf4D Tf4E] implausible=[]
+smc.stats M3 GPU listed=8 present=0 plausible=0 hottest=nan mean=nan missing=[Tf14 Tf18 Tf19 Tf1A Tf24 Tf28 Tf29 Tf2A] implausible=[]
+smc.stats M4 CPU listed=12 present=9 plausible=3 hottest=40.0 mean=39.9 missing=[Te09 Te0H Tp0V] implausible=[Tp01=2.3 Tp05=1.5 Tp09=2.3 Tp0D=1.5 Tp0b=1.5 Tp0e=2.3]
+smc.stats M4 GPU listed=10 present=8 plausible=8 hottest=40.3 mean=34.6 missing=[Tg0G Tg0H] implausible=[]
+smc.stats M5 CPU listed=18 present=14 plausible=1 hottest=40.0 mean=40.0 missing=[Tp0R Tp0j Tp0p Tp0y] implausible=[Tp00=-4.0 Tp04=-4.0 Tp08=-4.0 Tp0C=-4.0 Tp0G=-4.0 Tp0K=-4.0 Tp0O=-4.0 Tp0U=0.0 Tp0a=-4.0 Tp0d=-4.0 Tp0g=-4.0 Tp0m=5.2 Tp0u=-4.0]
+smc.stats M5 GPU listed=8 present=4 plausible=4 hottest=34.1 mean=34.0 missing=[Tg0U Tg0g Tg1Y Tg1g] implausible=[]
+smc.sweep keys=141 sweeps=200 msPerSweep=26.016 usPerKey=184.5
+## PRIVATE: IOHIDEventSystem temperature sensors
+hid temperatureServices=70 setupMs=3.93
+hid sensor [PMU tdie1] = 36.6 C
+hid sensor [PMU tdev2] = -9201.1 C
+hid sensor [PMU tdie11] = 36.4 C
+hid sensor [PMU tdev1] = 34.8 C
+hid sensor [PMU tdie14] = 37.1 C
+hid sensor [PMU tdev4] = 34.6 C
+hid sensor [PMU tdie2] = 35.9 C
+hid sensor [PMU tcal] = 51.8 C
+hid sensor [PMU tdev7] = 37.2 C
+hid sensor [PMU tdev4] = 34.5 C
+hid sensor [PMU tcal] = 51.8 C
+hid sensor [PMU tdie1] = 36.5 C
+hid sensor [PMU tdie2] = 36.3 C
+hid sensor [PMU tdie8] = 36.8 C
+hid sensor [PMU tdie5] = 36.8 C
+hid sensor [PMU tdie2] = 36.1 C
+hid sensor [PMU tdev2] = -9201.1 C
+hid sensor [PMU tdie9] = 36.8 C
+hid sensor [PMU tdie5] = 37.0 C
+hid sensor [PMU tdev4] = 34.6 C
+hid sensor [PMU tdie8] = 36.8 C
+hid sensor [PMU tdie7] = 37.9 C
+hid sensor [PMU tdie11] = 36.7 C
+hid sensor [PMU tdie8] = 37.2 C
+hid sensor [PMU tdie12] = 36.7 C
+hid sensor [PMU tdie12] = 36.8 C
+hid sensor [PMU tdie7] = 37.6 C
+hid sensor [PMU tdev5] = 38.2 C
+hid sensor [PMU tdev8] = 35.4 C
+hid sensor [PMU tdev8] = 35.3 C
+hid sensor [PMU tdie1] = 36.5 C
+hid sensor [PMU tdie14] = 37.0 C
+hid sensor [PMU tdie3] = 35.4 C
+hid sensor [PMU tdev6] = 34.2 C
+hid sensor [PMU tdie6] = 37.8 C
+hid sensor [PMU tdev5] = 38.4 C
+hid sensor [PMU tdev1] = 34.8 C
+hid sensor [PMU tdie9] = 36.4 C
+hid sensor [PMU tcal] = 51.8 C
+hid sensor [PMU tdev8] = 35.4 C
+hid sensor [PMU tdie10] = 35.5 C
+hid sensor [PMU tdev3] = 35.2 C
+hid sensor [PMU tdie12] = 36.5 C
+hid sensor [PMU tdie9] = 36.4 C
+hid sensor [PMU tdie5] = 37.2 C
+hid sensor [PMU tdie13] = 36.8 C
+hid sensor [PMU tdie13] = 36.4 C
+hid sensor [PMU tdie10] = 36.0 C
+hid sensor [PMU tdie6] = 38.0 C
+hid sensor [PMU tdev7] = 37.1 C
+hid sensor [PMU tdev2] = -9201.1 C
+hid sensor [PMU tdie11] = 36.8 C
+hid sensor [PMU tdev3] = 35.3 C
+hid sensor [PMU tdev1] = 34.8 C
+hid sensor [PMU tdie3] = 35.8 C
+hid sensor [PMU tdie13] = 36.8 C
+hid sensor [PMU tdev6] = 34.3 C
+hid sensor [PMU tdie4] = 36.3 C
+hid sensor [PMU tdie14] = 36.9 C
+hid sensor [NAND CH0 temp] = 30.0 C
+hid sensor [PMU tdev5] = 38.4 C
+hid sensor [PMU tdie4] = 36.3 C
+hid sensor [PMU tdev3] = 35.4 C
+hid sensor [PMU tdie6] = 37.8 C
+hid sensor [PMU tdie3] = 36.0 C
+hid sensor [PMU tdie7] = 37.7 C
+hid sensor [PMU tdie10] = 36.0 C
+hid sensor [PMU tdev7] = 36.8 C
+hid sensor [PMU tdie4] = 36.0 C
+hid sensor [PMU tdev6] = 34.2 C
+hid sensorsWithValue=70
+hid.sweep sensors=70 sweeps=20 msPerSweep=92.635
+# done
