@@ -1,3 +1,24 @@
+# Lessons from the Direct 1.7.0 release (December 20, 2026)
+
+- Count a new smoke-run error across every process before blaming the
+  build. 1.7.0 logged three refused preference writes that the 1.6.2
+  run did not, which looked like a regression. `log show --last 3h
+  --predicate 'subsystem == "com.apple.defaults" AND messageType ==
+  error'` showed dozens of unrelated processes with the same error.
+- `defaults read -g AppleLocale` is a one-line health check for the
+  preferences daemon. If it answers "Domain not found", `cfprefsd` is
+  failing for every app, and a smoke run will log "Path not accessible".
+- `sandbox_check(pid, NULL, 0)`, called through Python's `ctypes`, says
+  whether a running process is sandboxed. One call ruled out an
+  inherited sandbox for the smoke app.
+- The smoke run cannot prove a feature that needs the popover. `tick`
+  returns before the hardware sweep for both background scopes, so the
+  app reads the SMC only while the popover is open. Plan an eyes-on
+  check for a release whose feature lives there.
+- The landing page links only the stable DMG alias and names no
+  version, so a release needs no site edit.
+- No Keychain prompt appeared, because Sparkle is still 2.11.0.
+
 # Lessons from the Direct 1.6.2 release (December 19, 2026)
 
 - `direct-release bump` with no flags advances only the build. A
