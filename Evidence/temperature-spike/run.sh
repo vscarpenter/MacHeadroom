@@ -5,11 +5,10 @@
 #
 #   ./run.sh                              idle reading
 #   LABEL=cpu ./run.sh --delta 30 --burn  what rises with every core busy
-#   LABEL=gpu ./run.sh --delta 45         start a GPU load when the probe says so
+#   LABEL=gpu ./run.sh --delta 45 --burn-gpu  what rises under a Metal load
 #
-# A delta run prints "start the load now" on the terminal at the moment it
-# takes its first reading. The load must start then, not before, or both
-# readings are warm.
+# Let the Mac cool for a few minutes between a CPU run and a GPU run, or
+# the second run starts warm and measures the cooldown.
 #
 # IDENTITY picks the signing identity. The default is ad-hoc ("-"); pass
 # "Developer ID Application: ..." or "Apple Development: ..." to match a
@@ -19,10 +18,15 @@ cd "$(dirname "$0")"
 
 IDENTITY="${IDENTITY:--}"
 LABEL="${LABEL:-idle}"
-BUILD="$(mktemp -d)"
+# The bundles are built next to this script. The first runs built them
+# under $TMPDIR, and the sandboxed one died before main() every time.
+BUILD="$PWD/.build"
+rm -rf "$BUILD"
+mkdir -p "$BUILD"
 trap 'rm -rf "$BUILD"' EXIT
 
-clang -fobjc-arc -framework Foundation -framework IOKit probe.m -o "$BUILD/probe"
+clang -fobjc-arc -framework Foundation -framework IOKit -framework Metal \
+  -framework CoreGraphics probe.m -o "$BUILD/probe"
 
 # A sandboxed executable needs a bundle identifier, so each copy gets a
 # minimal bundle around it.
@@ -52,20 +56,28 @@ run_bundle() {
   local name="$1" transcript="$2"
   shift 2
   echo "== $name -> $transcript"
-  local status=0
+  local status=0 marker="$BUILD/$name.started"
+  touch "$marker"
   "$BUILD/$name.app/Contents/MacOS/probe" "$@" > "$transcript" || status=$?
   if [ "$status" -ne 0 ]; then
     echo "probe exited with status $status" | tee -a "$transcript"
-    # A crash before main() leaves its reason only in the crash report.
-    sleep 3
+    # A crash before main() leaves its reason in a crash report, which
+    # can take several seconds to appear, and in the unified log.
+    sleep 8
     local report
-    report="$(ls -t "$HOME"/Library/Logs/DiagnosticReports/probe-*.ips 2>/dev/null | head -1 || true)"
+    report="$(find "$HOME/Library/Logs/DiagnosticReports" -name '*.ips' -newer "$marker" 2>/dev/null | head -1 || true)"
     if [ -n "$report" ]; then
       echo "crash report: $report" | tee -a "$transcript"
       grep -E '"(asi|exception|termination)" *:' "$report" | tee -a "$transcript" || true
+    else
+      echo "no crash report newer than this run" | tee -a "$transcript"
     fi
+    echo "unified log, sandbox and container messages:" | tee -a "$transcript"
+    /usr/bin/log show --last 1m --style compact --predicate \
+      '(process == "secinitd" OR process == "containermanagerd" OR process == "kernel" OR process == "probe") AND (eventMessage CONTAINS[c] "TemperatureProbe" OR eventMessage CONTAINS[c] "probe")' \
+      2>/dev/null | tail -20 | tee -a "$transcript" || true
   fi
-  grep -E '^(# |smc\.open|smc\.keyCount|smc\.stats M|smc\.sweep|hid temperatureServices|hid sensorsWithValue|hid\.sweep|hid client)' "$transcript" || true
+  grep -E '^(# |smc\.open|smc\.keyCount|smc\.family|smc\.sweep|gpu\.|hid temperatureServices|hid\.sweep|hid client)' "$transcript" || true
 }
 
 make_bundle TemperatureProbeControl ""

@@ -6,6 +6,7 @@
 //   probe                    one reading of everything
 //   probe --delta 30         read, wait 30 s, read again, print what moved
 //   probe --delta 30 --burn  the same, with every core busy during the wait
+//   probe --delta 30 --burn-gpu  the same, with a Metal compute load instead
 //
 // Two sources are probed. Both are undocumented.
 //   1. The SMC, through the AppleSMC user client. Keys are four
@@ -15,6 +16,7 @@
 //      but printed only 40 names; this probe prints every one.
 #import <Foundation/Foundation.h>
 #import <IOKit/IOKitLib.h>
+#import <Metal/Metal.h>
 #import <dlfcn.h>
 #import <sys/sysctl.h>
 #import <time.h>
@@ -325,6 +327,34 @@ static NSArray<NSString *> *smcNames(void) {
   return names;
 }
 
+/// One line per sensor family, so a transcript shows when a family reads
+/// junk. The first runs found the 102 "Tp" keys reading below 10, or a
+/// flat 40.0, whenever the performance cores were idle.
+static void smcFamilySummary(NSString *moment) {
+  const char *families[] = {"Tp", "Te", "Tg"};
+  for (int family = 0; family < 3; family++) {
+    int total = 0, below10 = 0, exactly40 = 0;
+    double hottest = -INFINITY;
+    for (int i = 0; i < gKeyCount; i++) {
+      if ((char)(gKeys[i].key >> 24) != families[family][0]
+        || (char)(gKeys[i].key >> 16) != families[family][1]) continue;
+      double value = smcReadValue(gKeys[i]);
+      if (!isfinite(value)) continue;
+      total++;
+      if (value < 10) below10++;
+      if (value == 40.0) exactly40++;
+      hottest = MAX(hottest, value);
+    }
+    out(@"smc.family %@ %s keys=%d below10=%d exactly40=%d hottest=%.1f", moment,
+      families[family], total, below10, exactly40, total ? hottest : NAN);
+  }
+  for (int i = 0; i < gKeyCount; i++) {
+    if (gKeys[i].key == keyCode("TCMz") || gKeys[i].key == keyCode("TCMb")) {
+      out(@"smc.family %@ %@=%.1f", moment, fourCC(gKeys[i].key), smcReadValue(gKeys[i]));
+    }
+  }
+}
+
 // MARK: HID
 
 typedef void *(*HIDCreateFn)(CFAllocatorRef);
@@ -420,6 +450,76 @@ static void burnCPU(int seconds) {
   });
 }
 
+/// The accelerator's own utilization figure, the one the GPU tab shows.
+static int gpuUtilizationPercent(void) {
+  io_iterator_t iterator = 0;
+  if (IOServiceGetMatchingServices(
+        kIOMainPortDefault, IOServiceMatching("IOAccelerator"), &iterator) != KERN_SUCCESS) {
+    return -1;
+  }
+  int percent = -1;
+  io_object_t service;
+  while ((service = IOIteratorNext(iterator))) {
+    NSDictionary *stats = CFBridgingRelease(IORegistryEntryCreateCFProperty(
+      service, CFSTR("PerformanceStatistics"), kCFAllocatorDefault, 0));
+    NSNumber *value = stats[@"Device Utilization %"];
+    if (value) percent = MAX(percent, value.intValue);
+    IOObjectRelease(service);
+  }
+  IOObjectRelease(iterator);
+  return percent;
+}
+
+/// Keeps the GPU busy with a compute kernel. The CPU only waits on each
+/// pass, so what rises here follows GPU load and not CPU load.
+static void burnGPU(int seconds) {
+  id<MTLDevice> device = MTLCreateSystemDefaultDevice();
+  NSString *source = @"#include <metal_stdlib>\n"
+    "using namespace metal;\n"
+    "kernel void burn(device float *data [[buffer(0)]],\n"
+    "                 uint2 gid [[thread_position_in_grid]]) {\n"
+    "  uint index = gid.y * 4096 + gid.x;\n"
+    "  float x = data[index] + float(index) * 1e-7f;\n"
+    "  for (int i = 0; i < 200; i++) { x = sin(x) * 1.0001f + cos(x * 0.5f); }\n"
+    "  data[index] = x;\n"
+    "}\n";
+  NSError *error = nil;
+  id<MTLLibrary> library = [device newLibraryWithSource:source options:nil error:&error];
+  id<MTLFunction> function = [library newFunctionWithName:@"burn"];
+  id<MTLComputePipelineState> pipeline =
+    function ? [device newComputePipelineStateWithFunction:function error:&error] : nil;
+  id<MTLCommandQueue> queue = [device newCommandQueue];
+  id<MTLBuffer> buffer = [device newBufferWithLength:4096 * 4096 * sizeof(float)
+                                             options:MTLResourceStorageModePrivate];
+  if (!pipeline || !queue || !buffer) {
+    out(@"gpu.burn UNAVAILABLE device=%@ error=%@", device.name, error.localizedDescription);
+    sleep((unsigned)seconds);
+    return;
+  }
+
+  NSUInteger width = pipeline.threadExecutionWidth;
+  MTLSize group = MTLSizeMake(width, MAX(pipeline.maxTotalThreadsPerThreadgroup / width, 1), 1);
+  double deadline = nowMs() + seconds * 1000.0;
+  int passes = 0, failed = 0, peakUtilization = -1;
+  while (nowMs() < deadline) {
+    @autoreleasepool {
+      id<MTLCommandBuffer> commands = [queue commandBuffer];
+      id<MTLComputeCommandEncoder> encoder = [commands computeCommandEncoder];
+      [encoder setComputePipelineState:pipeline];
+      [encoder setBuffer:buffer offset:0 atIndex:0];
+      [encoder dispatchThreads:MTLSizeMake(4096, 4096, 1) threadsPerThreadgroup:group];
+      [encoder endEncoding];
+      [commands commit];
+      [commands waitUntilCompleted];
+      passes++;
+      if (commands.status != MTLCommandBufferStatusCompleted) failed++;
+      if (passes % 5 == 0) peakUtilization = MAX(peakUtilization, gpuUtilizationPercent());
+    }
+  }
+  out(@"gpu.burn device=%@ passes=%d failed=%d msPerPass=%.1f peakDeviceUtilization=%d%%",
+    device.name, passes, failed, passes ? seconds * 1000.0 / passes : NAN, peakUtilization);
+}
+
 /// Every sensor with both readings, the one that rose most first.
 static void printDeltas(
   NSString *prefix, NSArray<NSString *> *names, NSArray<NSNumber *> *before,
@@ -448,10 +548,11 @@ static void printDeltas(
 int main(int argc, const char *argv[]) {
   @autoreleasepool {
     int deltaSeconds = 0;
-    BOOL burn = NO;
+    BOOL burn = NO, burnGraphics = NO;
     for (int i = 1; i < argc; i++) {
       if (strcmp(argv[i], "--delta") == 0 && i + 1 < argc) deltaSeconds = atoi(argv[++i]);
       else if (strcmp(argv[i], "--burn") == 0) burn = YES;
+      else if (strcmp(argv[i], "--burn-gpu") == 0) burnGraphics = YES;
     }
 
     out(@"# probe pid=%d sandboxContainerEnv=%s", getpid(),
@@ -467,24 +568,39 @@ int main(int argc, const char *argv[]) {
     if (smc) {
       NSDictionary<NSString *, NSNumber *> *values = smcDumpTemperatureKeys();
       smcCheckStatsTable(values);
+      smcFamilySummary(@"afterDump");
       smcTimeSweeps();
+      smcFamilySummary(@"afterSweeps");
     }
     BOOL hid = hidOpen();
 
     if (deltaSeconds > 0 && (smc || hid)) {
       out(@"## Delta over %d s, %@", deltaSeconds,
-        burn ? @"every core busy" : @"no load from the probe");
+        burn ? @"every core busy"
+             : burnGraphics ? @"Metal compute load" : @"no load from the probe");
+      if (smc) smcFamilySummary(@"beforeLoad");
+      out(@"gpu.utilization beforeLoad=%d%%", gpuUtilizationPercent());
       NSArray<NSNumber *> *smcBefore = smc ? smcSnapshot() : nil;
       NSArray<NSNumber *> *hidBefore = hid ? hidSnapshot() : nil;
       if (burn) {
         burnCPU(deltaSeconds);
+      } else if (burnGraphics) {
+        burnGPU(deltaSeconds);
       } else {
         // stderr reaches the terminal even when stdout is a transcript.
         fprintf(stderr, ">>> start the load now; reading again in %d s\n", deltaSeconds);
         sleep((unsigned)deltaSeconds);
       }
-      if (smc) printDeltas(@"delta.smc", smcNames(), smcBefore, smcSnapshot());
-      if (hid) printDeltas(@"delta.hid", gHIDNames, hidBefore, hidSnapshot());
+      NSArray<NSNumber *> *smcAfter = smc ? smcSnapshot() : nil;
+      NSArray<NSNumber *> *hidAfter = hid ? hidSnapshot() : nil;
+      if (smc) smcFamilySummary(@"afterLoad");
+      if (smc) printDeltas(@"delta.smc", smcNames(), smcBefore, smcAfter);
+      if (hid) printDeltas(@"delta.hid", gHIDNames, hidBefore, hidAfter);
+      // How long a family takes to fall back to its idle reading.
+      if (smc) {
+        sleep(10);
+        smcFamilySummary(@"10sAfterLoad");
+      }
     }
 
     if (gSMC) IOServiceClose(gSMC);
