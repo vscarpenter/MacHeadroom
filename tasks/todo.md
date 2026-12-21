@@ -20,64 +20,70 @@ bucket names, or CloudFront distribution IDs here.
   for the retained `ClaimsTable` orphan, deleted secret/Lambdas/API, and
   out-of-band CloudFront OAC bucket policy).
 
-## Resuming from here (December 19, 2026)
+## Resuming from here (December 20, 2026)
 
-Direct 1.6.2 (20) is published from `af094b1`. PR #19 brought that
-bump commit and these notes to `main`, so `main` reads 1.6.2 (20).
+Direct 1.7.0 (21) is published from `65d85f5`, which is `main`. PR #20
+merged the temperature feature and the bump before the release, so the
+repo already matches the published build.
 
 Done:
 
-- Bumped to 1.6.2 (20) with `./Scripts/direct-release bump --version
-  1.6.2 --build 20`. The release carries one source change since
-  1.6.1 (19): the Memory tab fix from PR #17.
-- Published Direct 1.6.2 (20) on December 19. The run is
-  `build/direct-runs/20261219-133108-v1.6.2-20`, and its
+- Published Direct 1.7.0 (21) on December 20. The run is
+  `build/direct-runs/20261220-140809-v1.7.0-21`, and its
   `workflow.json` reads "published".
-- `prepare` passed 88 script tests, 34 appcast checks, and 294 Swift
-  tests in 48 suites under Developer ID signing. Apple accepted both
+- `prepare` passed 88 script tests, 34 appcast checks, and 324 Swift
+  tests in 53 suites under Developer ID signing. Apple accepted both
   notarizations.
 - Launched the notarized app from the mounted DMG before publishing. It
-  ran 19 seconds with no faults and quit cleanly.
+  ran 4 minutes 31 seconds with no faults, held 68 MB, and quit cleanly.
 - Checked the public site after the publish. The manifest and the
-  appcast report 1.6.2 (20). The stable and versioned DMGs return 200
-  at 3,220,350 bytes. The stable download's SHA-256 matches the release
-  receipt, and Gatekeeper accepts it as notarized.
-- The 1.6.1 (19) DMG still answers at its versioned URL.
-- Vinny approved the push on December 19. PR #19 merged the bump and
-  the notes into `main`, so the repo matches the published build.
+  appcast report 1.7.0 (21). The stable and versioned DMGs return 200
+  at 3,240,150 bytes. The stable download matches the notarized DMG
+  byte for byte, and Gatekeeper accepts it as notarized. The public
+  appcast verifies against the pinned EdDSA key.
+- The 1.6.2 (20) DMG still answers at its versioned URL.
 
 Next:
 
-- Vinny's install checks from the runbook. An installed 1.6.1 (19)
-  should offer 1.6.2 (20) through Check for Updates. The landing-page
+- Open the popover in an installed 1.7.0 and confirm the CPU and GPU
+  temperatures appear. Nothing has read the SMC from the notarized
+  binary yet. The sandboxed test host skips that test, and the app
+  reads temperature only while the popover is open. The unified log
+  should then hold one `hardware` line that starts "SMC lists".
+- Vinny's install checks from the runbook. An installed 1.6.2 (20)
+  should offer 1.7.0 (21) through Check for Updates. The landing-page
   button should download a DMG that opens and installs normally.
-- Look at the popover in 1.6.2. Switch from CPU to Memory and confirm
-  every row shows a size. Nobody has checked the fix by eye. An app
-  expanded on one tab now opens collapsed on the other.
-- The App Store edition is a separate archive and upload. I did not
-  check the state of 1.6.1 (19) there, and nobody has archived
-  1.6.2 (20) for it.
+- Restart the preferences daemon on the release Mac before those
+  checks. The first item under "things to know" explains why.
+- The App Store edition is a separate archive and upload. Nobody has
+  archived 1.7.0 (21) for it, and I did not check what the store
+  carries. The commits since 1.6.2 (20) add only the temperature
+  feature, which the App Store build never shows.
 
 Blockers: none. Five things to know.
 
-- The next release needs build 21 or higher.
-- The release came from the branch commit, before any merge. The tree
-  at `af094b1` is `main` at `29e9c58` plus the two-file bump. Cutting it
-  ahead of the merge was my choice.
+- The preferences daemon on the release Mac was failing on December 20,
+  for every app. The smoke run logged three refused preference writes
+  ("Path not accessible"). The unified log held 42,516 such errors in
+  three hours from dozens of processes, Apple's own among them.
+  `defaults read -g` failed from the shell too. `~/Library/Preferences`
+  held 70,599 files, most of them test suites that other projects left
+  behind. I did not prove those files cause the errors, and I changed
+  nothing. Until `cfprefsd` restarts, apps on that Mac may not save
+  settings.
+- The next release needs build 22 or higher.
 - The run used `--allow-dirty`. The untracked `input/` folder trips the
   clean-tree check, so `release.json` records `git_dirty: true`. The
-  tracked source matched `af094b1` exactly.
-- The release ran from Terminal.app, an `Aqua` session, and Developer ID
-  signing worked. The plain `Scripts/build-direct.sh` with development
-  signing has still not run from one.
+  tracked source matched `65d85f5` exactly.
+- The shell still exports `AWS_PROFILE=default`. Both commands ran with
+  an `AWS_PROFILE=personal` prefix.
 - The Developer ID Application certificate expires February 1, 2027.
   Releases signed after that date need a new one.
 
 Assumptions:
 
-- "Increment the version number" meant a patch bump to 1.6.2. The
-  tool's default advances only the build, and that would have published
-  a second release named 1.6.1.
+- "Deploy the direct version" meant `prepare` and `publish` in one
+  pass, as on December 18 and 19. I did not stop between them.
 - A shell outside `Aqua` can never sign with a keychain identity. If
   the signing keys are ever pre-authorized for codesign, revisit the
   check, because it would block a setup that works.
