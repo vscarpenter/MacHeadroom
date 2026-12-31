@@ -45,8 +45,9 @@ struct GPUSample: Sendable, Equatable {
 /// and SMART reads when only the menu bar percent or CPU alerts are active.
 enum SamplingScope: Int, Sendable, Equatable, Comparable {
   case hostCPUOnly = 0
-  case processesAndHost = 1
-  case full = 2
+  case hostMetrics = 1
+  case processesAndHost = 2
+  case full = 3
 
   static func < (lhs: SamplingScope, rhs: SamplingScope) -> Bool {
     lhs.rawValue < rhs.rawValue

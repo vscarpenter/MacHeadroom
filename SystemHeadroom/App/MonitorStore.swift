@@ -13,11 +13,17 @@ final class MonitorStore {
     static let samplingInterval = "samplingInterval"
     static let perCoreConvention = "perCoreConvention"
     static let showsMenuBarText = "showsMenuBarText"
+    static let menuBarDisplayMode = "menuBarDisplayMode"
     static let usesPorcelainAppearance = "usesPorcelainAppearance"
     static let legacyMaxHeadroomModeEnabled = "maxHeadroomModeEnabled"
     static let cpuAlertsEnabled = "cpuAlertsEnabled"
     static let cpuAlertThresholdPercent = "cpuAlertThresholdPercent"
     static let cpuAlertSustainSeconds = "cpuAlertSustainSeconds"
+    static let memoryPressureAlertsEnabled = "memoryPressureAlertsEnabled"
+    static let lowDiskAlertsEnabled = "lowDiskAlertsEnabled"
+    static let thermalAlertsEnabled = "thermalAlertsEnabled"
+    static let driveHealthAlertsEnabled = "driveHealthAlertsEnabled"
+    static let mutedCPUAlertKeys = "mutedCPUAlertKeys"
   }
 
   private(set) var topCPUGroups: [AppGroup] = []
@@ -92,17 +98,26 @@ final class MonitorStore {
     }
   }
 
-  /// Off by default per the brief. Turning this on keeps sampling alive even
-  /// while the popover is closed, since the menu bar label needs live data.
-  var showsMenuBarText: Bool {
+  /// Controls what appears beside the menu bar glyph. Any mode other than
+  /// `.iconOnly` keeps lightweight background sampling alive while the popover
+  /// is closed.
+  var menuBarDisplayMode: MenuBarDisplayMode {
     didSet {
-      defaults.set(showsMenuBarText, forKey: DefaultsKey.showsMenuBarText)
-      if showsMenuBarText {
-        start()
-      } else {
-        stopIfIdle()
-      }
+      defaults.set(menuBarDisplayMode.rawValue, forKey: DefaultsKey.menuBarDisplayMode)
+      defaults.set(menuBarDisplayMode != .iconOnly, forKey: DefaultsKey.showsMenuBarText)
+      updateBackgroundSampling(previousScope: nil)
     }
+  }
+
+  /// Backward-compatible view onto `menuBarDisplayMode` (`true` maps to `.cpuPercent`).
+  var showsMenuBarText: Bool {
+    get { menuBarDisplayMode != .iconOnly }
+    set { menuBarDisplayMode = newValue ? .cpuPercent : .iconOnly }
+  }
+
+  var anyAlertEnabled: Bool {
+    cpuAlertsEnabled || memoryPressureAlertsEnabled || lowDiskAlertsEnabled
+      || thermalAlertsEnabled || (driveHealthAlertsEnabled && canReadDriveHealth)
   }
 
   /// Off by default. On, it asks macOS once for notification permission
@@ -111,25 +126,57 @@ final class MonitorStore {
   var cpuAlertsEnabled: Bool {
     didSet {
       defaults.set(cpuAlertsEnabled, forKey: DefaultsKey.cpuAlertsEnabled)
-      if cpuAlertsEnabled {
-        alertDelivery.requestAuthorization { [weak self] in
-          guard let self, self.cpuAlertsEnabled else { return }
-          Task { [weak self] in await self?.refreshNotificationStatus() }
-        }
-        if timerTask == nil {
-          start()
-        } else if !isPopoverOpen, !oldValue {
-          // Already running at `.hostCPUOnly` for menu bar text; restart so
-          // `.processesAndHost` begins right away and receives a quick follow-up.
-          stop()
-          start(resumingAfterPause: false)
-        }
-      } else {
-        alertTracker = CPUAlertTracker()
-        notificationsDenied = false
-        stopIfIdle()
-      }
+      handleAlertToggleChange(enabled: cpuAlertsEnabled, resetCPUTracker: !cpuAlertsEnabled)
     }
+  }
+
+  var memoryPressureAlertsEnabled: Bool {
+    didSet {
+      defaults.set(memoryPressureAlertsEnabled, forKey: DefaultsKey.memoryPressureAlertsEnabled)
+      handleAlertToggleChange(enabled: memoryPressureAlertsEnabled)
+    }
+  }
+
+  var lowDiskAlertsEnabled: Bool {
+    didSet {
+      defaults.set(lowDiskAlertsEnabled, forKey: DefaultsKey.lowDiskAlertsEnabled)
+      handleAlertToggleChange(enabled: lowDiskAlertsEnabled)
+    }
+  }
+
+  var thermalAlertsEnabled: Bool {
+    didSet {
+      defaults.set(thermalAlertsEnabled, forKey: DefaultsKey.thermalAlertsEnabled)
+      handleAlertToggleChange(enabled: thermalAlertsEnabled)
+    }
+  }
+
+  var driveHealthAlertsEnabled: Bool {
+    didSet {
+      defaults.set(driveHealthAlertsEnabled, forKey: DefaultsKey.driveHealthAlertsEnabled)
+      handleAlertToggleChange(enabled: driveHealthAlertsEnabled && canReadDriveHealth)
+    }
+  }
+
+  private(set) var mutedCPUAlertKeys: Set<String> = []
+
+  func isCPUAlertMuted(for group: AppGroup) -> Bool {
+    mutedCPUAlertKeys.contains(Self.alertKey(for: group))
+  }
+
+  func toggleMuteCPUAlert(for group: AppGroup) {
+    let key = Self.alertKey(for: group)
+    if mutedCPUAlertKeys.contains(key) {
+      mutedCPUAlertKeys.remove(key)
+    } else {
+      mutedCPUAlertKeys.insert(key)
+    }
+    defaults.set(Array(mutedCPUAlertKeys).sorted(), forKey: DefaultsKey.mutedCPUAlertKeys)
+  }
+
+  func clearMutedCPUAlerts() {
+    mutedCPUAlertKeys.removeAll()
+    defaults.removeObject(forKey: DefaultsKey.mutedCPUAlertKeys)
   }
 
   /// Percent of one core, the way Activity Monitor counts, whatever
@@ -207,7 +254,23 @@ final class MonitorStore {
 
   var samplingScope: SamplingScope {
     if isPopoverOpen { return .full }
-    return cpuAlertsEnabled ? .processesAndHost : .hostCPUOnly
+    if menuBarDisplayMode == .network
+      || (menuBarDisplayMode == .temperature && canReadTemperature)
+      || lowDiskAlertsEnabled
+      || (driveHealthAlertsEnabled && canReadDriveHealth)
+    {
+      return .full
+    }
+    if cpuAlertsEnabled { return .processesAndHost }
+    if menuBarDisplayMode == .adaptive
+      || menuBarDisplayMode == .memoryHeadroom
+      || menuBarDisplayMode == .battery
+      || memoryPressureAlertsEnabled
+      || thermalAlertsEnabled
+    {
+      return .hostMetrics
+    }
+    return .hostCPUOnly
   }
 
   private let terminator: ProcessTerminator
@@ -227,13 +290,45 @@ final class MonitorStore {
   private var pauseEpoch: UInt64 = 0
   private var isPopoverOpen = false
   private var alertTracker = CPUAlertTracker()
+  private var resourceAlertTracker = ResourceAlertTracker()
   /// Set whenever sampling starts after being stopped and cleared once a
   /// matching tick completes. The sampler then primes its GPU and disk
   /// deltas again rather than measure across however long sampling was stopped.
   private var resumesAfterPause = true
 
   private var needsBackgroundSampling: Bool {
-    showsMenuBarText || cpuAlertsEnabled
+    menuBarDisplayMode != .iconOnly || anyAlertEnabled
+  }
+
+  private func handleAlertToggleChange(enabled: Bool, resetCPUTracker: Bool = false) {
+    if enabled {
+      alertDelivery.requestAuthorization { [weak self] in
+        guard let self, self.anyAlertEnabled else { return }
+        Task { [weak self] in await self?.refreshNotificationStatus() }
+      }
+    }
+    if resetCPUTracker {
+      alertTracker = CPUAlertTracker()
+    }
+    if !anyAlertEnabled {
+      resourceAlertTracker = ResourceAlertTracker()
+      notificationsDenied = false
+    }
+    updateBackgroundSampling(previousScope: nil)
+  }
+
+  private func updateBackgroundSampling(previousScope: SamplingScope?) {
+    _ = previousScope
+    if needsBackgroundSampling {
+      if timerTask == nil {
+        start()
+      } else if !isPopoverOpen {
+        stop()
+        start(resumingAfterPause: false)
+      }
+    } else {
+      stopIfIdle()
+    }
   }
 
   init(
@@ -260,8 +355,20 @@ final class MonitorStore {
       defaults.double(forKey: DefaultsKey.samplingInterval))
     cpuConvention =
       defaults.bool(forKey: DefaultsKey.perCoreConvention) ? .perCore : .machineCapacity
-    showsMenuBarText = defaults.bool(forKey: DefaultsKey.showsMenuBarText)
+    if let storedMode = defaults.string(forKey: DefaultsKey.menuBarDisplayMode),
+      let parsed = MenuBarDisplayMode(rawValue: storedMode)
+    {
+      menuBarDisplayMode = parsed
+    } else {
+      menuBarDisplayMode =
+        defaults.bool(forKey: DefaultsKey.showsMenuBarText) ? .cpuPercent : .iconOnly
+    }
     cpuAlertsEnabled = defaults.bool(forKey: DefaultsKey.cpuAlertsEnabled)
+    memoryPressureAlertsEnabled = defaults.bool(forKey: DefaultsKey.memoryPressureAlertsEnabled)
+    lowDiskAlertsEnabled = defaults.bool(forKey: DefaultsKey.lowDiskAlertsEnabled)
+    thermalAlertsEnabled = defaults.bool(forKey: DefaultsKey.thermalAlertsEnabled)
+    driveHealthAlertsEnabled = defaults.bool(forKey: DefaultsKey.driveHealthAlertsEnabled)
+    mutedCPUAlertKeys = Set(defaults.stringArray(forKey: DefaultsKey.mutedCPUAlertKeys) ?? [])
     let storedThreshold = defaults.integer(forKey: DefaultsKey.cpuAlertThresholdPercent)
     cpuAlertThresholdPercent = storedThreshold > 0 ? storedThreshold : 90
     let storedSustain = defaults.integer(forKey: DefaultsKey.cpuAlertSustainSeconds)
@@ -423,23 +530,28 @@ final class MonitorStore {
         memoryPressure: systemSummary.memoryPressure,
         swapUsedBytes: systemSummary.swapUsedBytes,
         thermalState: tick.system.thermalState)
+      evaluateSystemAlerts(now: SuspendingClock.now)
+    case .hostMetrics:
+      systemSummary = tick.system
+      if let tickPower = tick.power {
+        power = tickPower
+      }
+      evaluateSystemAlerts(now: SuspendingClock.now)
     case .processesAndHost:
       let metadata = Self.currentAppMetadata()
       let groups = GroupingEngine.group(measurements: tick.processes, metadataByPID: metadata)
       topCPUGroups = GroupingEngine.topGroups(from: groups, by: \.cpuPercent, limit: topListLimit)
       topMemoryGroups = GroupingEngine.topGroups(
         from: groups, by: { Double($0.memoryBytes) }, limit: topListLimit)
-      systemSummary = SystemSummary(
-        cpuPercent: tick.system.cpuPercent,
-        memoryUsedBytes: systemSummary.memoryUsedBytes,
-        memoryTotalBytes: systemSummary.memoryTotalBytes,
-        memoryPressure: systemSummary.memoryPressure,
-        swapUsedBytes: systemSummary.swapUsedBytes,
-        thermalState: tick.system.thermalState)
+      systemSummary = tick.system
+      if let tickPower = tick.power {
+        power = tickPower
+      }
       processMemoryMetric = tick.processMemoryMetric
       evaluateAlerts(
         groups: groups, convention: tick.convention,
         logicalCoreCount: tick.logicalCoreCount, now: SuspendingClock.now)
+      evaluateSystemAlerts(now: SuspendingClock.now)
     case .full:
       let metadata = Self.currentAppMetadata()
       let groups = GroupingEngine.group(measurements: tick.processes, metadataByPID: metadata)
@@ -468,6 +580,7 @@ final class MonitorStore {
       evaluateAlerts(
         groups: groups, convention: tick.convention,
         logicalCoreCount: tick.logicalCoreCount, now: SuspendingClock.now)
+      evaluateSystemAlerts(now: SuspendingClock.now)
     }
   }
 
@@ -502,17 +615,38 @@ final class MonitorStore {
     let policy = CPUAlertPolicy(
       thresholdPercentOfCore: cpuAlertThresholdPercent,
       sustainSeconds: cpuAlertSustainSeconds)
+    let muted = mutedCPUAlertKeys
     let candidates = Self.candidates(
-      from: groups, convention: convention, logicalCoreCount: logicalCoreCount)
+      from: groups, convention: convention, logicalCoreCount: logicalCoreCount
+    ).filter { !muted.contains($0.groupKey) }
     let measuredKeys = Set(candidates.map(\.groupKey))
     let unmeasuredKeys = Set(
       groups.compactMap { group -> String? in
         guard group.cpuPercent == nil else { return nil }
         let key = Self.alertKey(for: group)
+        guard !muted.contains(key) else { return nil }
         return measuredKeys.contains(key) ? nil : key
       })
     for alert in alertTracker.observe(
       candidates, at: now, policy: policy, unmeasuredKeys: unmeasuredKeys)
+    {
+      alertDelivery.deliver(alert)
+    }
+  }
+
+  func evaluateSystemAlerts(now: SuspendingClock.Instant) {
+    let policy = SystemAlertPolicy(
+      memoryPressureEnabled: memoryPressureAlertsEnabled,
+      lowDiskSpaceEnabled: lowDiskAlertsEnabled,
+      thermalAlertsEnabled: thermalAlertsEnabled,
+      driveHealthAlertsEnabled: driveHealthAlertsEnabled && canReadDriveHealth)
+    guard policy.anyEnabled else { return }
+    for alert in resourceAlertTracker.observe(
+      summary: systemSummary,
+      volumes: volumes,
+      driveHealth: driveHealth,
+      at: now,
+      policy: policy)
     {
       alertDelivery.deliver(alert)
     }

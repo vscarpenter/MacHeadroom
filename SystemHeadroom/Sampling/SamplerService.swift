@@ -159,6 +159,40 @@ actor SamplerService {
       )
     }
 
+    if scope == .hostMetrics {
+      let hostTicks = HostSampler.sampleCPUTicks()
+      let hostMemory = HostSampler.sampleMemory()
+      let memoryPressure = HostSampler.sampleMemoryPressure()
+      let swap = HostSampler.sampleSwapUsage()
+      let hostPercent = hostTicks.flatMap { current in
+        HostCPUDelta.percent(previous: previousHostTicks, current: current)
+      }
+      previousHostTicks = hostTicks
+      lastTickWasFull = false
+      return MonitorTick(
+        processes: [],
+        system: SystemSummary(
+          cpuPercent: hostPercent,
+          memoryUsedBytes: hostMemory?.usedBytes ?? 0,
+          memoryTotalBytes: hostMemory?.totalBytes ?? 0,
+          memoryPressure: memoryPressure,
+          swapUsedBytes: swap?.usedBytes,
+          thermalState: HostSampler.sampleThermalState()
+        ),
+        processMemoryMetric: processMemoryMetric,
+        convention: convention,
+        logicalCoreCount: logicalCoreCount,
+        sockets: nil,
+        socketFallbackNames: [:],
+        gpu: nil,
+        volumes: [],
+        diskActivity: [:],
+        driveHealth: [],
+        power: powerReader(),
+        scope: .hostMetrics
+      )
+    }
+
     let now = DispatchTime.now().uptimeNanoseconds
     let table = ProcessTableSampler.sampleTable(memoryMetric: processMemoryMetric)
     let snapshots = table.snapshots
@@ -189,6 +223,9 @@ actor SamplerService {
 
     if scope == .processesAndHost {
       let hostTicks = HostSampler.sampleCPUTicks()
+      let hostMemory = HostSampler.sampleMemory()
+      let memoryPressure = HostSampler.sampleMemoryPressure()
+      let swap = HostSampler.sampleSwapUsage()
       let hostPercent = hostTicks.flatMap { current in
         HostCPUDelta.percent(previous: previousHostTicks, current: current)
       }
@@ -199,7 +236,11 @@ actor SamplerService {
       return MonitorTick(
         processes: measurements,
         system: SystemSummary(
-          cpuPercent: hostPercent, memoryUsedBytes: 0, memoryTotalBytes: 0,
+          cpuPercent: hostPercent,
+          memoryUsedBytes: hostMemory?.usedBytes ?? 0,
+          memoryTotalBytes: hostMemory?.totalBytes ?? 0,
+          memoryPressure: memoryPressure,
+          swapUsedBytes: swap?.usedBytes,
           thermalState: HostSampler.sampleThermalState()),
         processMemoryMetric: processMemoryMetric,
         convention: convention,
@@ -210,6 +251,7 @@ actor SamplerService {
         volumes: [],
         diskActivity: [:],
         driveHealth: [],
+        power: powerReader(),
         scope: .processesAndHost
       )
     }

@@ -67,6 +67,7 @@
 		E10000000000000000000022 /* TemperatureTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = E20000000000000000000022 /* TemperatureTests.swift */; };
 		E10000000000000000000023 /* NetworkSamplerTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = E20000000000000000000023 /* NetworkSamplerTests.swift */; };
 		E10000000000000000000024 /* PowerSamplerTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = E20000000000000000000024 /* PowerSamplerTests.swift */; };
+		E10000000000000000000025 /* ResourceAlertAndMenuBarTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = E20000000000000000000025 /* ResourceAlertAndMenuBarTests.swift */; };
 		F10000000000000000000001 /* AppMetadata.swift in Sources */ = {isa = PBXBuildFile; fileRef = F20000000000000000000001 /* AppMetadata.swift */; };
 		F10000000000000000000002 /* AppGroup.swift in Sources */ = {isa = PBXBuildFile; fileRef = F20000000000000000000002 /* AppGroup.swift */; };
 		F10000000000000000000003 /* GroupingEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = F20000000000000000000003 /* GroupingEngine.swift */; };
@@ -74,10 +75,12 @@
 		F10000000000000000000005 /* PortGroupBuilder.swift in Sources */ = {isa = PBXBuildFile; fileRef = F20000000000000000000005 /* PortGroupBuilder.swift */; };
 		F10000000000000000000006 /* CPUAlertTracker.swift in Sources */ = {isa = PBXBuildFile; fileRef = F20000000000000000000006 /* CPUAlertTracker.swift */; };
 		F10000000000000000000007 /* GPUAppUsage.swift in Sources */ = {isa = PBXBuildFile; fileRef = F20000000000000000000007 /* GPUAppUsage.swift */; };
+		F10000000000000000000008 /* ResourceAlertTracker.swift in Sources */ = {isa = PBXBuildFile; fileRef = F20000000000000000000008 /* ResourceAlertTracker.swift */; };
 		G10000000000000000000001 /* MonitorStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = G20000000000000000000001 /* MonitorStore.swift */; };
 		G10000000000000000000002 /* SingleInstanceGuard.swift in Sources */ = {isa = PBXBuildFile; fileRef = G20000000000000000000002 /* SingleInstanceGuard.swift */; };
 		G10000000000000000000003 /* ProcessTerminator.swift in Sources */ = {isa = PBXBuildFile; fileRef = G20000000000000000000003 /* ProcessTerminator.swift */; };
 		G10000000000000000000004 /* AlertDelivery.swift in Sources */ = {isa = PBXBuildFile; fileRef = G20000000000000000000004 /* AlertDelivery.swift */; };
+		G10000000000000000000005 /* MenuBarPresentation.swift in Sources */ = {isa = PBXBuildFile; fileRef = G20000000000000000000005 /* MenuBarPresentation.swift */; };
 		H10000000000000000000001 /* MetricKind.swift in Sources */ = {isa = PBXBuildFile; fileRef = H20000000000000000000001 /* MetricKind.swift */; };
 		H10000000000000000000002 /* ValueFormatting.swift in Sources */ = {isa = PBXBuildFile; fileRef = H20000000000000000000002 /* ValueFormatting.swift */; };
 		H10000000000000000000003 /* GroupRowView.swift in Sources */ = {isa = PBXBuildFile; fileRef = H20000000000000000000003 /* GroupRowView.swift */; };
@@ -192,6 +195,7 @@
 		E20000000000000000000022 /* TemperatureTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TemperatureTests.swift; sourceTree = "<group>"; };
 		E20000000000000000000023 /* NetworkSamplerTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NetworkSamplerTests.swift; sourceTree = "<group>"; };
 		E20000000000000000000024 /* PowerSamplerTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PowerSamplerTests.swift; sourceTree = "<group>"; };
+		E20000000000000000000025 /* ResourceAlertAndMenuBarTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ResourceAlertAndMenuBarTests.swift; sourceTree = "<group>"; };
 		F20000000000000000000001 /* AppMetadata.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppMetadata.swift; sourceTree = "<group>"; };
 		F20000000000000000000002 /* AppGroup.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppGroup.swift; sourceTree = "<group>"; };
 		F20000000000000000000003 /* GroupingEngine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GroupingEngine.swift; sourceTree = "<group>"; };
@@ -199,10 +203,12 @@
 		F20000000000000000000005 /* PortGroupBuilder.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PortGroupBuilder.swift; sourceTree = "<group>"; };
 		F20000000000000000000006 /* CPUAlertTracker.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CPUAlertTracker.swift; sourceTree = "<group>"; };
 		F20000000000000000000007 /* GPUAppUsage.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GPUAppUsage.swift; sourceTree = "<group>"; };
+		F20000000000000000000008 /* ResourceAlertTracker.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ResourceAlertTracker.swift; sourceTree = "<group>"; };
 		G20000000000000000000001 /* MonitorStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MonitorStore.swift; sourceTree = "<group>"; };
 		G20000000000000000000002 /* SingleInstanceGuard.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SingleInstanceGuard.swift; sourceTree = "<group>"; };
 		G20000000000000000000003 /* ProcessTerminator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProcessTerminator.swift; sourceTree = "<group>"; };
 		G20000000000000000000004 /* AlertDelivery.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AlertDelivery.swift; sourceTree = "<group>"; };
+		G20000000000000000000005 /* MenuBarPresentation.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MenuBarPresentation.swift; sourceTree = "<group>"; };
 		H20000000000000000000001 /* MetricKind.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MetricKind.swift; sourceTree = "<group>"; };
 		H20000000000000000000002 /* ValueFormatting.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ValueFormatting.swift; sourceTree = "<group>"; };
 		H20000000000000000000003 /* GroupRowView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GroupRowView.swift; sourceTree = "<group>"; };
@@ -284,6 +290,7 @@
 				G20000000000000000000002 /* SingleInstanceGuard.swift */,
 				G20000000000000000000003 /* ProcessTerminator.swift */,
 				G20000000000000000000004 /* AlertDelivery.swift */,
+				G20000000000000000000005 /* MenuBarPresentation.swift */,
 			);
 			path = App;
 			sourceTree = "<group>";
@@ -356,6 +363,7 @@
 				E20000000000000000000022 /* TemperatureTests.swift */,
 				E20000000000000000000023 /* NetworkSamplerTests.swift */,
 				E20000000000000000000024 /* PowerSamplerTests.swift */,
+				E20000000000000000000025 /* ResourceAlertAndMenuBarTests.swift */,
 			);
 			path = SystemHeadroomTests;
 			sourceTree = "<group>";
@@ -403,6 +411,7 @@
 				F20000000000000000000005 /* PortGroupBuilder.swift */,
 				F20000000000000000000006 /* CPUAlertTracker.swift */,
 				F20000000000000000000007 /* GPUAppUsage.swift */,
+				F20000000000000000000008 /* ResourceAlertTracker.swift */,
 			);
 			path = Grouping;
 			sourceTree = "<group>";
@@ -586,10 +595,12 @@
 				F10000000000000000000005 /* PortGroupBuilder.swift in Sources */,
 				F10000000000000000000006 /* CPUAlertTracker.swift in Sources */,
 				F10000000000000000000007 /* GPUAppUsage.swift in Sources */,
+				F10000000000000000000008 /* ResourceAlertTracker.swift in Sources */,
 				G10000000000000000000001 /* MonitorStore.swift in Sources */,
 				G10000000000000000000002 /* SingleInstanceGuard.swift in Sources */,
 				G10000000000000000000003 /* ProcessTerminator.swift in Sources */,
 				G10000000000000000000004 /* AlertDelivery.swift in Sources */,
+				G10000000000000000000005 /* MenuBarPresentation.swift in Sources */,
 				H10000000000000000000001 /* MetricKind.swift in Sources */,
 				H10000000000000000000002 /* ValueFormatting.swift in Sources */,
 				H10000000000000000000003 /* GroupRowView.swift in Sources */,
@@ -656,6 +667,7 @@
 				E10000000000000000000022 /* TemperatureTests.swift in Sources */,
 				E10000000000000000000023 /* NetworkSamplerTests.swift in Sources */,
 				E10000000000000000000024 /* PowerSamplerTests.swift in Sources */,
+				E10000000000000000000025 /* ResourceAlertAndMenuBarTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

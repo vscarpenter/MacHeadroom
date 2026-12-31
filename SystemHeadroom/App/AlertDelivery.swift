@@ -9,6 +9,7 @@ protocol AlertDelivery: AnyObject {
   func requestAuthorization()
   func requestAuthorization(onComplete: @escaping @MainActor @Sendable () -> Void)
   func deliver(_ alert: CPUAlert)
+  func deliver(_ alert: SystemAlert)
   func isAuthorizationDenied() async -> Bool
 }
 
@@ -17,6 +18,8 @@ extension AlertDelivery {
     requestAuthorization()
     onComplete()
   }
+
+  func deliver(_ alert: SystemAlert) {}
 
   func isAuthorizationDenied() async -> Bool { false }
 }
@@ -66,6 +69,25 @@ final class NotificationAlertDelivery: NSObject, AlertDelivery, UNUserNotificati
       } catch {
         Self.log.error(
           "notification delivery failed for \(alert.groupKey): \(error.localizedDescription, privacy: .public)")
+      }
+    }
+  }
+
+  func deliver(_ alert: SystemAlert) {
+    let content = UNMutableNotificationContent()
+    content.title = alert.title
+    content.body = alert.body
+    content.sound = .default
+    let request = UNNotificationRequest(
+      identifier: "system-alert-\(alert.id)", content: content, trigger: nil)
+    let center = UNUserNotificationCenter.current()
+    center.delegate = self
+    Task {
+      do {
+        try await center.add(request)
+      } catch {
+        Self.log.error(
+          "system notification delivery failed for \(alert.id): \(error.localizedDescription, privacy: .public)")
       }
     }
   }

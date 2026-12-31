@@ -25,14 +25,26 @@ struct SystemHeadroomApp: App {
 
   @ViewBuilder
   private var menuBarLabel: some View {
-    if store.showsMenuBarText, let cpuPercent = store.systemSummary.cpuPercent, cpuPercent.isFinite {
+    let text = MenuBarPresentation.text(
+      for: store.menuBarDisplayMode,
+      summary: store.systemSummary,
+      volumes: store.volumes,
+      network: store.networkThroughput,
+      power: store.power,
+      temperature: store.temperature
+    )
+    if let text {
       Label {
-        Text("\(Int(cpuPercent.rounded()))%")
+        Text(text)
           .monospacedDigit()
       } icon: {
         Image("MenuBarGlyph")
       }
-      .accessibilityLabel("\(AppIdentity.displayName), \(Int(cpuPercent.rounded())) percent CPU")
+      .accessibilityLabel(
+        MenuBarPresentation.accessibilityLabel(
+          displayName: AppIdentity.displayName,
+          mode: store.menuBarDisplayMode,
+          text: text))
       .help(AppIdentity.displayName)
     } else {
       Image("MenuBarGlyph")

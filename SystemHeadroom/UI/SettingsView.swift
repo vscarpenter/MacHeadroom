@@ -50,7 +50,15 @@ struct SettingsView: View {
             .fixedSize(horizontal: false, vertical: true)
         }
 
-        Toggle("Show CPU percent in the menu bar", isOn: $store.showsMenuBarText)
+        Picker("Menu bar readout", selection: $store.menuBarDisplayMode) {
+          ForEach(
+            MenuBarDisplayMode.availableModes(
+              hasBattery: store.hasBatteryHardware,
+              canReadTemperature: store.canReadTemperature)
+          ) { mode in
+            Text(mode.title).tag(mode)
+          }
+        }
 
         Toggle(
           "Use Activity Monitor's per-core convention",
@@ -64,7 +72,7 @@ struct SettingsView: View {
       Section("Alerts") {
         Toggle("Notify me about sustained CPU use", isOn: $store.cpuAlertsEnabled)
 
-        if store.cpuAlertsEnabled, store.notificationsDenied {
+        if store.anyAlertEnabled, store.notificationsDenied {
           Label(
             "Notifications are off for System Headroom. Enable them in System Settings → Notifications to receive alerts.",
             systemImage: "exclamationmark.triangle"
@@ -88,8 +96,28 @@ struct SettingsView: View {
         }
         .disabled(!store.cpuAlertsEnabled)
 
+        Toggle("Critical memory pressure", isOn: $store.memoryPressureAlertsEnabled)
+        Toggle("Low startup drive space (< 20 GB)", isOn: $store.lowDiskAlertsEnabled)
+        Toggle("Thermal throttling (Serious or Critical)", isOn: $store.thermalAlertsEnabled)
+        if store.canReadDriveHealth {
+          Toggle("SSD health warnings", isOn: $store.driveHealthAlertsEnabled)
+        }
+
+        if !store.mutedCPUAlertKeys.isEmpty {
+          HStack {
+            Text("Muted CPU alert apps: \(store.mutedCPUAlertKeys.count)")
+              .font(.caption)
+              .foregroundStyle(.secondary)
+            Spacer()
+            Button("Reset") {
+              store.clearMutedCPUAlerts()
+            }
+            .controlSize(.small)
+          }
+        }
+
         Text(
-          "Percent of one core, the way Activity Monitor counts. Alerts keep sampling running while the popover is closed, like the menu bar percent does."
+          "CPU thresholds measure one core, the way Activity Monitor counts. Enabled alerts keep lightweight monitoring running while the popover is closed."
         )
         .font(.caption)
         .foregroundStyle(.secondary)
