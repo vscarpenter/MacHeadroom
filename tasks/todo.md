@@ -20,72 +20,65 @@ bucket names, or CloudFront distribution IDs here.
   for the retained `ClaimsTable` orphan, deleted secret/Lambdas/API, and
   out-of-band CloudFront OAC bucket policy).
 
-## Resuming from here (December 20, 2026)
+## Resuming from here (December 30, 2026)
 
-Direct 1.7.0 (21) is published from `65d85f5`, which is `main`. PR #20
-merged the temperature feature and the bump before the release, so the
-repo already matches the published build.
+Direct 1.7.0 (21) is published from `65d85f5`. Mac App Store 1.7.0 (21)
+has been archived and uploaded to App Store Connect with the SMC
+temperature code compile-gated out of App Store binaries.
 
 Done:
 
-- Published Direct 1.7.0 (21) on December 20. The run is
-  `build/direct-runs/20261220-140809-v1.7.0-21`, and its
-  `workflow.json` reads "published".
-- `prepare` passed 88 script tests, 34 appcast checks, and 324 Swift
-  tests in 53 suites under Developer ID signing. Apple accepted both
-  notarizations.
-- Launched the notarized app from the mounted DMG before publishing. It
-  ran 4 minutes 31 seconds with no faults, held 68 MB, and quit cleanly.
-- Checked the public site after the publish. The manifest and the
-  appcast report 1.7.0 (21). The stable and versioned DMGs return 200
-  at 3,240,150 bytes. The stable download matches the notarized DMG
-  byte for byte, and Gatekeeper accepts it as notarized. The public
-  appcast verifies against the pinned EdDSA key.
-- The 1.6.2 (20) DMG still answers at its versioned URL.
+- Compile-gated `SMCBridge.h` and `SMCTemperatureSampler` behind
+  `DIRECT_SMC_TEMPERATURE` (set in `Configuration/Direct.xcconfig`,
+  separate from `DIRECT_EDITION` so unsandboxed tests can opt in without
+  Sparkle).
+- Verified the universal (`arm64` + `x86_64`) App Store archive and
+  Release binary carry zero `Sparkle`, `AppleSMC`,
+  `SMCTemperatureSampler`, `HeadroomSMCOpen`, `IOServiceOpen`, or
+  `IOConnectCallStructMethod` strings or undefined symbols; verified the
+  Direct `--ad-hoc` build still includes them and all 88 script tests
+  pass.
+- Pinned the App Store binary-absence check in
+  `TemperatureLiveTests.appStoreBuildHasNoSMCCode` and
+  `.github/workflows/xcode-build-and-test.yml`.
+- Archived and uploaded Mac App Store **1.7.0 (21)**
+  (`com.vinnycarpenter.MacHeadroom`) to App Store Connect; SPI analysis
+  and upload succeeded (`build/appstore/1.7.0-21/` holds `archive.log`,
+  `exportOptions.plist`, `upload.log`, `whats-new.txt`, and
+  `System Headroom.xcarchive`).
+- Drafted Mac App Store 1.7.0 release notes in
+  `build/appstore/1.7.0-21/whats-new.txt` covering all App Store changes
+  since 1.6.0 (18).
 
 Next:
 
-- Open the popover in an installed 1.7.0 and confirm the CPU and GPU
-  temperatures appear. Nothing has read the SMC from the notarized
-  binary yet. The sandboxed test host skips that test, and the app
-  reads temperature only while the popover is open. The unified log
-  should then hold one `hardware` line that starts "SMC lists".
-- Vinny's install checks from the runbook. An installed 1.6.2 (20)
-  should offer 1.7.0 (21) through Check for Updates. The landing-page
-  button should download a DMG that opens and installs normally.
-- Restart the preferences daemon on the release Mac before those
-  checks. The first item under "things to know" explains why.
-- The App Store edition is a separate archive and upload. Nobody has
-  archived 1.7.0 (21) for it, and I did not check what the store
-  carries. The commits since 1.6.2 (20) add only the temperature
-  feature, which the App Store build never shows.
+- In App Store Connect, attach build `21` to version `1.7.0` once
+  processing finishes, paste `build/appstore/1.7.0-21/whats-new.txt`,
+  and submit for App Review.
+- Push the local commits on `main` (or open a PR if preferred).
+- Open the popover in an installed Direct 1.7.0 and confirm CPU and GPU
+  temperatures appear (unified log should show a `hardware` line
+  starting `"SMC lists"`), plus Vinny's Direct install/update checks
+  from the runbook if not yet completed.
 
-Blockers: none. Five things to know.
+Blockers: none. Things to know.
 
-- The preferences daemon on the release Mac was failing on December 20,
-  for every app. The smoke run logged three refused preference writes
-  ("Path not accessible"). The unified log held 42,516 such errors in
-  three hours from dozens of processes, Apple's own among them.
-  `defaults read -g` failed from the shell too. `~/Library/Preferences`
-  held 70,599 files, most of them test suites that other projects left
-  behind. I did not prove those files cause the errors, and I changed
-  nothing. Until `cfprefsd` restarts, apps on that Mac may not save
-  settings.
-- The next release needs build 22 or higher.
-- The run used `--allow-dirty`. The untracked `input/` folder trips the
-  clean-tree check, so `release.json` records `git_dirty: true`. The
-  tracked source matched `65d85f5` exactly.
-- The shell still exports `AWS_PROFILE=default`. Both commands ran with
-  an `AWS_PROFILE=personal` prefix.
+- The next release (Direct or App Store) needs build 22 or higher.
+- The local ad-hoc `xcodebuild test` run passed 321 of 323 tests
+  (including all 5 Temperature suites); the 2 `PortsSamplerLiveTests`
+  netstat-oracle cases returned empty from `/usr/sbin/netstat` under
+  local ad-hoc signing while the parser read 45 listeners.
+- The untracked `input/` folder trips `direct-release`'s clean-tree
+  check (`--allow-dirty` needed while it remains).
+- The shell exports `AWS_PROFILE=default`; Direct publishes used
+  `AWS_PROFILE=personal`.
 - The Developer ID Application certificate expires February 1, 2027.
-  Releases signed after that date need a new one.
+  Direct releases signed after that date need a new one.
 
 Assumptions:
 
-- "Deploy the direct version" meant `prepare` and `publish` in one
-  pass, as on December 18 and 19. I did not stop between them.
-- A shell outside `Aqua` can never sign with a keychain identity. If
-  the signing keys are ever pre-authorized for codesign, revisit the
-  check, because it would block a setup that works.
-- The check trusts `launchctl managername`. Measured values are `Aqua`
-  in Terminal.app, `System` in a Rex pane, and `Background` over SSH.
+- Keeping Mac App Store at `1.7.0 (21)` aligns both editions on the same
+  version/build since App Store Connect had not previously received
+  build `21` (last local archive was `1.6.0 (18)`).
+- A shell outside `Aqua` can never sign with a keychain identity.
+  `launchctl managername` reports `Aqua` in the desktop session.
