@@ -146,8 +146,8 @@ logic fixture-testable:
   promises the edition "keeps itself up to date". `SystemHeadroomApp.init`
   calls `UpdaterProvider.startBackgroundChecks()`; verified against a
   localhost appcast (feed fetched within 5s of launch).
-- **Sparkle exists only in the Direct flavor** — the one deliberate
-  compile-time fork (`DIRECT_EDITION` via Direct.xcconfig; vendored by
+- **Sparkle exists only in the Direct flavor** — compile-gated via
+  `DIRECT_EDITION` in `Direct.xcconfig` (vendored by
   `Scripts/fetch-sparkle.sh`). The App Store binary/bundle must stay
   Sparkle-free (test-pinned in `UpdaterGatingTests`). Custom Info.plist
   keys must ride the merged `SystemHeadroom/Info.plist` /
@@ -178,9 +178,11 @@ logic fixture-testable:
   The reading is the hottest key, which is the higher of each sensor's
   variants. The private HID sensors hold no CPU or GPU name and cost
   93 ms a sweep. The SMC read opens a user client, and the sandbox
-  refuses it with `kIOReturnNotPermitted` (`TemperatureLiveTests` checks
-  on every run), so it stays behind `TemperatureCapability` and only the
-  Direct build makes it. One read
+  refuses it with `kIOReturnNotPermitted`, so both `SMCBridge.h` and
+  `SMCTemperatureSampler` are compile-gated behind `DIRECT_SMC_TEMPERATURE`
+  (set in `Direct.xcconfig`) as well as runtime-gated behind
+  `TemperatureCapability`, keeping `AppleSMC` out of the App Store binary
+  (pinned by `TemperatureLiveTests.appStoreBuildHasNoSMCCode`). One read
   is about 25 ms, so `SamplerService` runs it at most once per 4
   seconds, on full ticks only.
 - **Two drive reads are paced, not per-tick.** Finder's free-space

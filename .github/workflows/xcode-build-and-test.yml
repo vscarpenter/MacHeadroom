@@ -72,6 +72,7 @@ jobs:
           app="build/appstore-ci/Build/Products/Release/System Headroom.app"
           test -d "$app"
           test ! -e "$app/Contents/Frameworks/Sparkle.framework"
+          ! strings "$app/Contents/MacOS/System Headroom" | grep -Eq 'AppleSMC|SMCTemperatureSampler|HeadroomSMCOpen'
 
       - name: Upload xcodebuild logs on failure
         if: failure()

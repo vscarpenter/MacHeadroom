@@ -1,18 +1,25 @@
 import Foundation
-import IOKit
-import os
+#if DIRECT_SMC_TEMPERATURE
+  import IOKit
+  import os
+#endif
 
 /// Whether this build may read CPU and GPU temperature. The read opens
 /// the AppleSMC user client, and the App Sandbox denies that with
-/// kIOReturnNotPermitted (SANDBOX_NOTES.md, December 20, 2026). Like drive health, the answer
-/// comes from our own code signature: a sandboxed build never attempts
-/// the read and never shows a temperature.
+/// kIOReturnNotPermitted (SANDBOX_NOTES.md, December 20, 2026). The SMC
+/// reader itself is compile-gated behind DIRECT_SMC_TEMPERATURE so Mac App
+/// Store binaries carry no AppleSMC code; Direct builds still confirm the
+/// sandbox is off at run time.
 enum TemperatureCapability: Sendable, Equatable {
   case available
   case sandboxed
 
-  static let current: TemperatureCapability =
-    forSandboxedBuild(AppSandboxStatus.current == .enabled)
+  #if DIRECT_SMC_TEMPERATURE
+    static let current: TemperatureCapability =
+      forSandboxedBuild(AppSandboxStatus.current == .enabled)
+  #else
+    static let current: TemperatureCapability = .sandboxed
+  #endif
 
   static func forSandboxedBuild(_ isSandboxed: Bool) -> TemperatureCapability {
     isSandboxed ? .sandboxed : .available
@@ -97,87 +104,89 @@ enum TemperatureSelector {
   }
 }
 
-/// Reads the temperature keys from the SMC. It opens the connection on
-/// the first sample and keeps it, and it lists the keys once: the M4 Pro
-/// holds 1,728 keys and listing them took 5 to 7 ms.
-/// Create one only when TemperatureCapability is available.
-final class SMCTemperatureSampler: Sendable {
-  private struct Key: Sendable {
-    let code: UInt32
-    let name: String
-  }
+#if DIRECT_SMC_TEMPERATURE
+  /// Reads the temperature keys from the SMC. It opens the connection on
+  /// the first sample and keeps it, and it lists the keys once: the M4 Pro
+  /// holds 1,728 keys and listing them took 5 to 7 ms.
+  /// Create one only when TemperatureCapability is available.
+  final class SMCTemperatureSampler: Sendable {
+    private struct Key: Sendable {
+      let code: UInt32
+      let name: String
+    }
 
-  private struct State: Sendable {
-    var connection: io_connect_t = 0
-    var keys: [Key] = []
-    /// Set when the SMC would not open or holds no temperature key, so
-    /// a Mac without one is asked once and not on every read.
-    var isUnavailable = false
-  }
+    private struct State: Sendable {
+      var connection: io_connect_t = 0
+      var keys: [Key] = []
+      /// Set when the SMC would not open or holds no temperature key, so
+      /// a Mac without one is asked once and not on every read.
+      var isUnavailable = false
+    }
 
-  private let state = OSAllocatedUnfairLock(initialState: State())
-  private static let log = Logger(subsystem: AppIdentity.logSubsystem, category: "hardware")
-  /// No SMC measured holds more than a few thousand keys. The cap keeps
-  /// a garbage count from starting a very long loop.
-  private static let maximumKeyCount: UInt32 = 20_000
+    private let state = OSAllocatedUnfairLock(initialState: State())
+    private static let log = Logger(subsystem: AppIdentity.logSubsystem, category: "hardware")
+    /// No SMC measured holds more than a few thousand keys. The cap keeps
+    /// a garbage count from starting a very long loop.
+    private static let maximumKeyCount: UInt32 = 20_000
 
-  deinit {
-    HeadroomSMCClose(state.withLock { $0.connection })
-  }
+    deinit {
+      HeadroomSMCClose(state.withLock { $0.connection })
+    }
 
-  /// nil when this Mac has no readable SMC or no temperature key.
-  func sample() -> TemperatureReading? {
-    state.withLock { current in
-      guard !current.isUnavailable else { return nil }
-      if current.connection == 0 {
-        var connection: io_connect_t = 0
-        let result = HeadroomSMCOpen(&connection)
-        guard result == KERN_SUCCESS else {
-          current.isUnavailable = true
-          Self.log.notice("SMC open failed (\(result)); temperature unavailable")
-          return nil
+    /// nil when this Mac has no readable SMC or no temperature key.
+    func sample() -> TemperatureReading? {
+      state.withLock { current in
+        guard !current.isUnavailable else { return nil }
+        if current.connection == 0 {
+          var connection: io_connect_t = 0
+          let result = HeadroomSMCOpen(&connection)
+          guard result == KERN_SUCCESS else {
+            current.isUnavailable = true
+            Self.log.notice("SMC open failed (\(result)); temperature unavailable")
+            return nil
+          }
+          let keys = Self.temperatureKeys(connection)
+          Self.log.notice("SMC lists \(keys.count) CPU and GPU temperature key(s)")
+          guard !keys.isEmpty else {
+            HeadroomSMCClose(connection)
+            current.isUnavailable = true
+            return nil
+          }
+          current.connection = connection
+          current.keys = keys
         }
-        let keys = Self.temperatureKeys(connection)
-        Self.log.notice("SMC lists \(keys.count) CPU and GPU temperature key(s)")
-        guard !keys.isEmpty else {
-          HeadroomSMCClose(connection)
-          current.isUnavailable = true
-          return nil
-        }
-        current.connection = connection
-        current.keys = keys
+        return TemperatureSelector.reading(
+          from: Self.values(current.connection, keys: current.keys))
       }
-      return TemperatureSelector.reading(
-        from: Self.values(current.connection, keys: current.keys))
     }
-  }
 
-  /// Every float key in the three families. One pass over the SMC's
-  /// whole key list.
-  private static func temperatureKeys(_ connection: io_connect_t) -> [Key] {
-    var count: UInt32 = 0
-    guard HeadroomSMCKeyCount(connection, &count) else { return [] }
-    let floatType = SMCKeyCode.code("flt ")
-    var keys: [Key] = []
-    for index in 0..<min(count, maximumKeyCount) {
-      var code: UInt32 = 0
-      guard HeadroomSMCKeyAtIndex(connection, index, &code) else { continue }
-      let name = SMCKeyCode.string(code)
-      guard TemperatureSelector.isTemperatureKey(name) else { continue }
-      var type: UInt32 = 0
-      var size: UInt32 = 0
-      guard HeadroomSMCKeyInfo(connection, code, &type, &size), type == floatType, size == 4
-      else { continue }
-      keys.append(Key(code: code, name: name))
+    /// Every float key in the three families. One pass over the SMC's
+    /// whole key list.
+    private static func temperatureKeys(_ connection: io_connect_t) -> [Key] {
+      var count: UInt32 = 0
+      guard HeadroomSMCKeyCount(connection, &count) else { return [] }
+      let floatType = SMCKeyCode.code("flt ")
+      var keys: [Key] = []
+      for index in 0..<min(count, maximumKeyCount) {
+        var code: UInt32 = 0
+        guard HeadroomSMCKeyAtIndex(connection, index, &code) else { continue }
+        let name = SMCKeyCode.string(code)
+        guard TemperatureSelector.isTemperatureKey(name) else { continue }
+        var type: UInt32 = 0
+        var size: UInt32 = 0
+        guard HeadroomSMCKeyInfo(connection, code, &type, &size), type == floatType, size == 4
+        else { continue }
+        keys.append(Key(code: code, name: name))
+      }
+      return keys
     }
-    return keys
-  }
 
-  private static func values(_ connection: io_connect_t, keys: [Key]) -> [SMCTemperatureValue] {
-    keys.compactMap { key in
-      var value: Float = 0
-      guard HeadroomSMCReadFloat(connection, key.code, &value) else { return nil }
-      return SMCTemperatureValue(key: key.name, celsius: Double(value))
+    private static func values(_ connection: io_connect_t, keys: [Key]) -> [SMCTemperatureValue] {
+      keys.compactMap { key in
+        var value: Float = 0
+        guard HeadroomSMCReadFloat(connection, key.code, &value) else { return nil }
+        return SMCTemperatureValue(key: key.name, celsius: Double(value))
+      }
     }
   }
-}
+#endif
