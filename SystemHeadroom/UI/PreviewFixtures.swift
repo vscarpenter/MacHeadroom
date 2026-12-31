@@ -115,7 +115,10 @@
         volumes: volumes,
         diskActivity: diskActivity,
         driveHealth: includesDriveHealth ? [driveHealth] : [],
-        temperature: includesDriveHealth ? temperature : nil
+        temperature: includesDriveHealth ? temperature : nil,
+        networkThroughput: networkThroughput,
+        power: powerSample,
+        hasBatteryHardware: true
       )
     }
 
@@ -167,6 +170,14 @@
 
     /// The idle reading measured on an M4 Pro (Evidence/temperature-spike/).
     static let temperature = TemperatureReading(cpuCelsius: 43.59, gpuCelsius: 40.42)
+
+    static let networkThroughput = NetworkThroughput(
+      downloadBytesPerSecond: 4_800_000, uploadBytesPerSecond: 640_000,
+      activeInterfaces: ["en0"])
+
+    static let powerSample = PowerSnapshot(
+      chargePercent: 82, state: .battery, powerWatts: 14.2, timeRemainingMinutes: 255,
+      healthPercent: 96, cycleCount: 84, adapterWatts: nil, isLowPowerMode: false)
 
     /// Port fixtures shaped to exercise every row variant: app rows
     /// with tcp+udp badges, one row crowded enough for the +N overflow

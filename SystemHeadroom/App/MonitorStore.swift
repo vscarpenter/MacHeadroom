@@ -41,6 +41,10 @@ final class MonitorStore {
   /// nil in the sandboxed build, which may not read the SMC, and on a
   /// Mac that reports no temperature key.
   private(set) var temperature: TemperatureReading?
+  /// Live network throughput across active physical interfaces.
+  private(set) var networkThroughput: NetworkThroughput?
+  /// Battery and power telemetry on portable Macs; nil on desktop Macs.
+  private(set) var power: PowerSnapshot?
   private(set) var systemSummary = SystemSummary(
     cpuPercent: nil, memoryUsedBytes: 0, memoryTotalBytes: 0)
   private(set) var processMemoryMetric = ProcessMemoryMetric.current
@@ -193,7 +197,13 @@ final class MonitorStore {
   let canTerminate: Bool
   let canReadDriveHealth: Bool
   let canReadTemperature: Bool
+  let hasBatteryHardware: Bool
   var terminationCapability: TerminationCapability { canTerminate ? .available : .sandboxed }
+
+  /// Tabs shown in the popover: 5 on desktop Macs, 6 (with Power) on laptops.
+  var visibleTabs: [PopoverTab] {
+    PopoverTab.visibleTabs(hasBattery: hasBatteryHardware || power != nil)
+  }
 
   var samplingScope: SamplingScope {
     if isPopoverOpen { return .full }
@@ -234,11 +244,13 @@ final class MonitorStore {
     alertDelivery: AlertDelivery = NotificationAlertDelivery(),
     hostnamesReader: @escaping @Sendable () -> [String]? = { HostsFile.readLoopbackNames() },
     driveHealthCapability: DriveHealthCapability = .current,
-    temperatureCapability: TemperatureCapability = .current
+    temperatureCapability: TemperatureCapability = .current,
+    hasBatteryHardware: Bool = PowerSampler.hasBattery()
   ) {
     self.canTerminate = capability == .available
     self.canReadDriveHealth = driveHealthCapability == .available
     self.canReadTemperature = temperatureCapability == .available
+    self.hasBatteryHardware = hasBatteryHardware
     self.terminator = terminator
     self.sampler = sampler
     self.defaults = defaults
@@ -448,6 +460,8 @@ final class MonitorStore {
       diskActivity = tick.diskActivity
       driveHealth = tick.driveHealth
       temperature = tick.temperature
+      networkThroughput = tick.networkThroughput
+      power = tick.power
       systemSummary = tick.system
       processMemoryMetric = tick.processMemoryMetric
       lastUpdated = Date()
@@ -676,6 +690,9 @@ final class MonitorStore {
       canReadDriveHealth: Bool? = nil,
       temperature: TemperatureReading? = nil,
       canReadTemperature: Bool? = nil,
+      networkThroughput: NetworkThroughput? = nil,
+      power: PowerSnapshot? = nil,
+      hasBatteryHardware: Bool? = nil,
       memoryMetric: ProcessMemoryMetric = .physicalFootprint
     ) -> MonitorStore {
       let suiteName = "com.vinnycarpenter.SystemHeadroom.preview.\(UUID().uuidString)"
@@ -692,7 +709,8 @@ final class MonitorStore {
           sendSignal: { _, _ in 0 }),
         alertDelivery: NoOpAlertDelivery(),
         driveHealthCapability: (canReadDriveHealth ?? canTerminate) ? .available : .sandboxed,
-        temperatureCapability: (canReadTemperature ?? canTerminate) ? .available : .sandboxed)
+        temperatureCapability: (canReadTemperature ?? canTerminate) ? .available : .sandboxed,
+        hasBatteryHardware: hasBatteryHardware ?? (power != nil))
       store.topCPUGroups = cpuGroups
       store.topMemoryGroups = memoryGroups
       store.portGroups = portGroups
@@ -702,6 +720,8 @@ final class MonitorStore {
       store.diskActivity = diskActivity
       store.driveHealth = driveHealth
       store.temperature = temperature
+      store.networkThroughput = networkThroughput
+      store.power = power
       store.systemSummary = summary
       store.processMemoryMetric = memoryMetric
       store.lastUpdated = Date()

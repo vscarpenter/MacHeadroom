@@ -80,6 +80,11 @@ struct MonitorTick: Sendable, Equatable {
   /// nil in the sandboxed build, which may not read the SMC, and on a
   /// Mac whose SMC holds no temperature key.
   var temperature: TemperatureReading? = nil
+  /// Live network throughput across active physical interfaces; nil until two
+  /// ticks span a usable window.
+  var networkThroughput: NetworkThroughput? = nil
+  /// Battery and power telemetry on portable Macs; nil on desktop Macs.
+  var power: PowerSnapshot? = nil
   /// Which portion of the system this tick collected; the store merges
   /// narrower background ticks without wiping fields from the last full tick.
   var scope: SamplingScope = .full

@@ -1,10 +1,8 @@
 import AppKit
 import SwiftUI
 
-/// The classic skin's Ports pane. Four states: waiting (before the first
-/// sample), unavailable (sysctl or parse failure this tick), empty, rows.
-/// Rows are uniform height so the
-/// pane's ideal height can never depend on content.
+/// The classic skin's Network pane: live throughput above listening ports.
+/// Rows are uniform height so the pane's ideal height can never depend on content.
 struct PortsPaneView: View {
   let store: MonitorStore
 
@@ -13,20 +11,31 @@ struct PortsPaneView: View {
       Text("No data yet")
         .foregroundStyle(.secondary)
         .padding(.vertical, 20)
-    } else if let rows = store.portGroups {
-      if rows.isEmpty {
-        Text("No listening ports")
+    } else {
+      StatRowView(row: NetworkPresentation.throughputRow(store.networkThroughput))
+
+      Text("Listening ports")
+        .font(.caption)
+        .foregroundStyle(.secondary)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.top, 4)
+        .accessibilityAddTraits(.isHeader)
+
+      if let rows = store.portGroups {
+        if rows.isEmpty {
+          Text("No listening ports")
+            .foregroundStyle(.secondary)
+            .padding(.vertical, 20)
+        } else {
+          ForEach(rows) { row in
+            PortRowView(group: row, store: store)
+          }
+        }
+      } else {
+        Text("Ports unavailable")
           .foregroundStyle(.secondary)
           .padding(.vertical, 20)
-      } else {
-        ForEach(rows) { row in
-          PortRowView(group: row, store: store)
-        }
       }
-    } else {
-      Text("Ports unavailable")
-        .foregroundStyle(.secondary)
-        .padding(.vertical, 20)
     }
   }
 }

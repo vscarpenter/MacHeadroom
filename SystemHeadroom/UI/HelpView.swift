@@ -31,7 +31,7 @@ struct HelpView: View {
           HelpStep(
             number: 2,
             title: "Choose a tab",
-            detail: "Use the picker at the top to switch between CPU, Memory, GPU, Drives, and Ports."
+            detail: "Use the picker at the top to switch between CPU, Memory, GPU, Drives, Network, and (on portable Macs) Power."
           )
           HelpStep(
             number: 3,
@@ -62,12 +62,16 @@ struct HelpView: View {
             detail: drivesDetail
           )
           HelpFact(
-            title: "Ports",
-            detail: "This shows local processes that are listening for network connections. It does not show every connection your Mac makes."
+            title: "Network",
+            detail: "Shows live download and upload throughput across active network interfaces above the local processes listening for connections."
+          )
+          HelpFact(
+            title: "Power",
+            detail: "On portable Macs, shows battery charge, live wattage, estimated time remaining, battery health, and cycle count."
           )
           HelpFact(
             title: "Open or copy a port",
-            detail: "Select the … at the end of a Ports row, or Control-click the row, to open localhost and that port in your browser or to copy the address. Rows listening on 80 or 443 also offer the loopback names from your hosts file, so a reverse proxy opens under the name it routes by."
+            detail: "Select the … at the end of a Network port row, or Control-click the row, to open localhost and that port in your browser or to copy the address. Rows listening on 80 or 443 also offer the loopback names from your hosts file, so a reverse proxy opens under the name it routes by."
           )
           HelpFact(
             title: "Memory pressure and swap",

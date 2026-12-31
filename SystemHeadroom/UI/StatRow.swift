@@ -337,3 +337,173 @@ enum DrivesPresentation {
     return rows
   }
 }
+
+enum NetworkPresentation {
+  static func usageDetail(
+    throughput: NetworkThroughput?,
+    portGroups: [PortGroup]?,
+    hasSampled: Bool
+  ) -> String {
+    guard hasSampled else { return HardwarePaneState.waitingDetail }
+    var parts: [String] = []
+    if let throughput {
+      parts.append(ValueFormatting.networkThroughput(throughput))
+    }
+    if let rows = portGroups {
+      let processWord = rows.count == 1 ? "process" : "processes"
+      parts.append("\(rows.count) \(processWord) listening")
+    } else if parts.isEmpty {
+      return "Network statistics unavailable"
+    }
+    return parts.joined(separator: " · ")
+  }
+
+  static func throughputRow(_ throughput: NetworkThroughput?) -> StatRow {
+    let subtitle: String
+    if let interfaces = throughput?.activeInterfaces, !interfaces.isEmpty {
+      subtitle = interfaces.joined(separator: ", ")
+    } else if throughput != nil {
+      subtitle = "Active interfaces"
+    } else {
+      subtitle = "Measuring…"
+    }
+    return StatRow(
+      id: "network-throughput",
+      symbol: "arrow.up.arrow.down",
+      title: "Network Activity",
+      subtitle: subtitle,
+      value: ValueFormatting.networkThroughput(throughput),
+      usedFraction: nil,
+      isAccented: false,
+      accessibilityLabelOverride:
+        "Network Activity, \(subtitle), \(ValueFormatting.spokenNetworkThroughput(throughput))")
+  }
+}
+
+enum PowerPresentation {
+  static func paneState(power: PowerSnapshot?, hasSampled: Bool) -> HardwarePaneState {
+    if power != nil { return .ready }
+    return hasSampled ? .unavailable : .waiting
+  }
+
+  static func headroomPercent(_ power: PowerSnapshot?) -> Int? {
+    power?.chargePercent
+  }
+
+  static func usageDetail(_ power: PowerSnapshot?, hasSampled: Bool = true) -> String {
+    guard let power else {
+      return hasSampled ? "No battery detected" : HardwarePaneState.waitingDetail
+    }
+    var parts = [power.state.displayName]
+    if let watts = power.powerWatts {
+      parts.append(ValueFormatting.watts(watts))
+    }
+    if let minutes = power.timeRemainingMinutes {
+      let suffix = power.state == .charging ? "to full" : "left"
+      parts.append("\(ValueFormatting.durationMinutes(minutes)) \(suffix)")
+    }
+    return parts.joined(separator: " · ")
+  }
+
+  static func rows(_ power: PowerSnapshot) -> [StatRow] {
+    let batterySymbol: String
+    switch power.state {
+    case .charging:
+      batterySymbol = "battery.100.bolt"
+    case .charged, .pluggedNotCharging:
+      batterySymbol = "powerplug"
+    case .battery:
+      switch power.chargePercent {
+      case 0...15: batterySymbol = "battery.0"
+      case 16...35: batterySymbol = "battery.25"
+      case 36...65: batterySymbol = "battery.50"
+      case 66...89: batterySymbol = "battery.75"
+      default: batterySymbol = "battery.100"
+      }
+    }
+
+    var chargeSubtitleParts = [power.state.displayName]
+    if let minutes = power.timeRemainingMinutes {
+      let suffix = power.state == .charging ? "to full" : "remaining"
+      chargeSubtitleParts.append("\(ValueFormatting.durationMinutes(minutes)) \(suffix)")
+    }
+    if power.isLowPowerMode {
+      chargeSubtitleParts.append("Low Power Mode")
+    }
+
+    var rows: [StatRow] = [
+      StatRow(
+        id: "power-battery",
+        symbol: batterySymbol,
+        title: "Battery",
+        subtitle: chargeSubtitleParts.joined(separator: " · "),
+        value: "\(power.chargePercent)%",
+        usedFraction: min(max(Double(power.chargePercent) / 100, 0), 1),
+        isAccented: power.state == .battery && power.chargePercent <= 20)
+    ]
+
+    if let watts = power.powerWatts {
+      let powerSubtitle: String
+      switch power.state {
+      case .battery:
+        powerSubtitle = "Drawing from battery"
+      case .charging:
+        if let adapter = power.adapterWatts {
+          powerSubtitle = "Charging · \(adapter) W adapter"
+        } else {
+          powerSubtitle = "Charging battery"
+        }
+      case .pluggedNotCharging, .charged:
+        if let adapter = power.adapterWatts {
+          powerSubtitle = "\(adapter) W power adapter"
+        } else {
+          powerSubtitle = "External power"
+        }
+      }
+      rows.append(
+        StatRow(
+          id: "power-watts",
+          symbol: "bolt.fill",
+          title: power.state == .charging ? "Charge Rate" : "Power Draw",
+          subtitle: powerSubtitle,
+          value: ValueFormatting.watts(watts),
+          usedFraction: nil,
+          isAccented: false))
+    } else if let adapter = power.adapterWatts {
+      rows.append(
+        StatRow(
+          id: "power-adapter",
+          symbol: "powerplug",
+          title: "Power Adapter",
+          subtitle: power.state.displayName,
+          value: "\(adapter) W",
+          usedFraction: nil,
+          isAccented: false))
+    }
+
+    if let health = power.healthPercent {
+      let cycleText = power.cycleCount.map { $0 == 1 ? "1 cycle" : "\($0) cycles" }
+      rows.append(
+        StatRow(
+          id: "power-health",
+          symbol: "heart",
+          title: "Battery Health",
+          subtitle: cycleText ?? "Maximum capacity",
+          value: "\(health)%",
+          usedFraction: min(max(Double(health) / 100, 0), 1),
+          isAccented: health < 80))
+    } else if let cycles = power.cycleCount {
+      rows.append(
+        StatRow(
+          id: "power-cycles",
+          symbol: "arrow.triangle.2.circlepath",
+          title: "Cycle Count",
+          subtitle: "Battery charge cycles",
+          value: "\(cycles)",
+          usedFraction: nil,
+          isAccented: false))
+    }
+
+    return rows
+  }
+}

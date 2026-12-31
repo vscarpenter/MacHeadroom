@@ -23,12 +23,13 @@ struct PorcelainPopoverView: View {
     switch selectedTab {
     case .cpu, .memory, .gpu: "\(selectedTab.rawValue) headroom"
     case .drives: "Drive headroom"
-    case .ports: "Local ports"
+    case .network: "Network"
+    case .power: "Power headroom"
     }
   }
 
-  /// The header's big number: headroom percent for every tab but ports,
-  /// total listening-port count for the ports tab, nil when unknown.
+  /// The header's big number: headroom percent for CPU/Memory/GPU/Drives/Power,
+  /// total listening-port count for the Network tab, nil when unknown.
   private var headlineNumber: Int? {
     switch selectedTab {
     case .cpu:
@@ -45,8 +46,10 @@ struct PorcelainPopoverView: View {
       GPUPresentation.headroomPercent(store.gpu)
     case .drives:
       DrivesPresentation.headroomPercent(store.volumes)
-    case .ports:
+    case .network:
       hasSampled ? store.portGroups.map { $0.reduce(0) { $0 + $1.ports.count } } : nil
+    case .power:
+      PowerPresentation.headroomPercent(store.power)
     }
   }
 
@@ -74,14 +77,21 @@ struct PorcelainPopoverView: View {
       return hasSampled
         ? "Drive headroom unavailable"
         : "Drive headroom, \(HardwarePaneState.waitingDetail)"
-    case .ports:
+    case .network:
       if let value = headlineNumber {
         let word = value == 1 ? "port" : "ports"
         return "\(value) listening \(word)"
       }
       return hasSampled
         ? "Ports unavailable"
-        : "Ports, \(HardwarePaneState.waitingDetail)"
+        : "Network, \(HardwarePaneState.waitingDetail)"
+    case .power:
+      if let value = headlineNumber {
+        return "\(value) percent battery"
+      }
+      return hasSampled
+        ? "No battery detected"
+        : "Power headroom, \(HardwarePaneState.waitingDetail)"
     }
   }
 
@@ -102,11 +112,11 @@ struct PorcelainPopoverView: View {
       return GPUPresentation.usageDetail(store.gpu, hasSampled: hasSampled)
     case .drives:
       return DrivesPresentation.usageDetail(store.volumes, hasSampled: hasSampled)
-    case .ports:
-      guard hasSampled else { return HardwarePaneState.waitingDetail }
-      guard let rows = store.portGroups else { return "Ports unavailable" }
-      let processWord = rows.count == 1 ? "process" : "processes"
-      return "\(rows.count) \(processWord) listening"
+    case .network:
+      return NetworkPresentation.usageDetail(
+        throughput: store.networkThroughput, portGroups: store.portGroups, hasSampled: hasSampled)
+    case .power:
+      return PowerPresentation.usageDetail(store.power, hasSampled: hasSampled)
     }
   }
 
@@ -156,7 +166,7 @@ struct PorcelainPopoverView: View {
             .monospacedDigit()
             .contentTransition(reduceMotion ? .identity : .numericText())
 
-          if headlineNumber != nil, selectedTab != .ports {
+          if headlineNumber != nil, selectedTab != .network {
             Text("%")
               .font(.system(size: headlineUnitFontSize, weight: .regular, design: .rounded))
           }
@@ -172,7 +182,7 @@ struct PorcelainPopoverView: View {
           .minimumScaleFactor(0.82)
       }
 
-      PorcelainMetricPicker(selection: $selectedTab, palette: palette)
+      PorcelainMetricPicker(selection: $selectedTab, tabs: store.visibleTabs, palette: palette)
     }
     .padding(.horizontal, PorcelainSpacing.lg)
     .padding(.top, PorcelainSpacing.lg)
@@ -195,7 +205,8 @@ struct PorcelainPopoverView: View {
             case .memory: rankingRows(.memory)
             case .gpu: gpuRows
             case .drives: driveRows
-            case .ports: portRows
+            case .network: networkRows
+            case .power: powerRows
             }
           }
           .padding(.horizontal, PorcelainSpacing.lg)
@@ -239,31 +250,51 @@ struct PorcelainPopoverView: View {
   }
 
   @ViewBuilder
-  private var portRows: some View {
+  private var networkRows: some View {
     Group {
       if !hasSampled {
         waitingState
-      } else if let rows = store.portGroups {
-        if rows.isEmpty {
-          emptyState(
-            icon: "app.connected.to.app.below.fill", title: "No listening ports",
-            detail: "Nothing is serving on this Mac right now.")
-        } else {
-          ForEach(rows) { row in
-            PorcelainPortRowView(group: row, palette: palette, store: store)
+      } else {
+        statRows([NetworkPresentation.throughputRow(store.networkThroughput)])
+        sectionLabel("Listening ports")
+        if let rows = store.portGroups {
+          if rows.isEmpty {
+            inlineMessage(
+              "No listening ports",
+              detail: "Nothing is serving on this Mac right now.")
+          } else {
+            ForEach(rows) { row in
+              PorcelainPortRowView(group: row, palette: palette, store: store)
 
-            if row.id != rows.last?.id {
-              porcelainRowDivider
+              if row.id != rows.last?.id {
+                porcelainRowDivider
+              }
             }
           }
+        } else {
+          inlineMessage(
+            "Ports unavailable",
+            detail: "The port tables could not be read this sample.")
         }
-      } else {
-        emptyState(
-          icon: "exclamationmark.triangle", title: "Ports unavailable",
-          detail: "The port tables could not be read this sample.")
       }
     }
     .animation(reduceMotion ? nil : .easeInOut(duration: 0.2), value: store.portGroups)
+  }
+
+  @ViewBuilder
+  private var powerRows: some View {
+    switch PowerPresentation.paneState(power: store.power, hasSampled: hasSampled) {
+    case .waiting:
+      waitingState
+    case .unavailable:
+      emptyState(
+        icon: "powerplug", title: "No battery detected",
+        detail: "Battery telemetry appears on portable Macs.")
+    case .ready:
+      if let power = store.power {
+        statRows(PowerPresentation.rows(power))
+      }
+    }
   }
 
   @ViewBuilder

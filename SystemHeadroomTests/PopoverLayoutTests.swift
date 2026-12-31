@@ -91,13 +91,13 @@ struct PopoverLayoutTests {
       rootView: PopoverView(store: populatedStore, initialTab: .cpu)
     ).intrinsicContentSize.height
     let portsEmpty = NSHostingView(
-      rootView: PopoverView(store: emptyStore, initialTab: .ports)
+      rootView: PopoverView(store: emptyStore, initialTab: .network)
     ).intrinsicContentSize.height
     let portsUnavailable = NSHostingView(
-      rootView: PopoverView(store: unavailableStore, initialTab: .ports)
+      rootView: PopoverView(store: unavailableStore, initialTab: .network)
     ).intrinsicContentSize.height
     let portsPopulated = NSHostingView(
-      rootView: PopoverView(store: populatedStore, initialTab: .ports)
+      rootView: PopoverView(store: populatedStore, initialTab: .network)
     ).intrinsicContentSize.height
 
     #expect(portsEmpty == metricHeight)
@@ -120,13 +120,13 @@ struct PopoverLayoutTests {
       rootView: PopoverView(store: populatedStore, initialTab: .cpu)
     ).intrinsicContentSize.height
     let portsEmpty = NSHostingView(
-      rootView: PopoverView(store: emptyStore, initialTab: .ports)
+      rootView: PopoverView(store: emptyStore, initialTab: .network)
     ).intrinsicContentSize.height
     let portsUnavailable = NSHostingView(
-      rootView: PopoverView(store: unavailableStore, initialTab: .ports)
+      rootView: PopoverView(store: unavailableStore, initialTab: .network)
     ).intrinsicContentSize.height
     let portsPopulated = NSHostingView(
-      rootView: PopoverView(store: populatedStore, initialTab: .ports)
+      rootView: PopoverView(store: populatedStore, initialTab: .network)
     ).intrinsicContentSize.height
 
     #expect(portsEmpty == metricHeight)
@@ -158,10 +158,10 @@ struct PopoverLayoutTests {
       usesPorcelainAppearance: false, canTerminate: true)
 
     let offSize = NSHostingView(
-      rootView: PopoverView(store: gatedOff, initialTab: .ports)
+      rootView: PopoverView(store: gatedOff, initialTab: .network)
     ).intrinsicContentSize
     let onSize = NSHostingView(
-      rootView: PopoverView(store: gatedOn, initialTab: .ports)
+      rootView: PopoverView(store: gatedOn, initialTab: .network)
     ).intrinsicContentSize
 
     #expect(offSize == onSize)
@@ -174,10 +174,10 @@ struct PopoverLayoutTests {
     let gatedOn = PreviewFixtures.makeStore(canTerminate: true)
 
     let offSize = NSHostingView(
-      rootView: PopoverView(store: gatedOff, initialTab: .ports)
+      rootView: PopoverView(store: gatedOff, initialTab: .network)
     ).intrinsicContentSize
     let onSize = NSHostingView(
-      rootView: PopoverView(store: gatedOn, initialTab: .ports)
+      rootView: PopoverView(store: gatedOn, initialTab: .network)
     ).intrinsicContentSize
 
     #expect(offSize == onSize)
@@ -228,16 +228,36 @@ struct PopoverLayoutTests {
     NSHostingView(rootView: PopoverView(store: store, initialTab: tab)).intrinsicContentSize
   }
 
-  @Test("Every tab opens at the same size", arguments: [true, false])
+  @Test("Every tab opens at the same size (desktop 5-tab and laptop 6-tab)", arguments: [true, false])
   @MainActor
   func everyTabSameSize(usesPorcelain: Bool) {
-    let store = PreviewFixtures.makeStore(usesPorcelainAppearance: usesPorcelain)
-    let reference = size(store, .cpu)
+    let laptopStore = PreviewFixtures.makeStore(usesPorcelainAppearance: usesPorcelain)
+    let reference = size(laptopStore, .cpu)
 
-    for tab in PopoverTab.allCases {
-      #expect(size(store, tab) == reference, "\(tab.rawValue)")
+    for tab in PopoverTab.visibleTabs(hasBattery: true) {
+      #expect(size(laptopStore, tab) == reference, "laptop \(tab.rawValue)")
     }
     #expect(reference.width == (usesPorcelain ? 460 : 340))
+
+    let desktopStore = MonitorStore.preview(
+      cpuGroups: laptopStore.topCPUGroups,
+      memoryGroups: laptopStore.topMemoryGroups,
+      summary: laptopStore.systemSummary,
+      usesPorcelainAppearance: usesPorcelain,
+      portGroups: laptopStore.portGroups,
+      gpu: laptopStore.gpu,
+      gpuApps: laptopStore.topGPUApps,
+      volumes: laptopStore.volumes,
+      diskActivity: laptopStore.diskActivity,
+      networkThroughput: laptopStore.networkThroughput,
+      power: nil,
+      hasBatteryHardware: false
+    )
+    let desktopReference = size(desktopStore, .cpu)
+    for tab in PopoverTab.visibleTabs(hasBattery: false) {
+      #expect(size(desktopStore, tab) == desktopReference, "desktop \(tab.rawValue)")
+    }
+    #expect(desktopReference.width == (usesPorcelain ? 460 : 340))
   }
 
   /// The hardware panes have more states than a ranking: no GPU, a GPU

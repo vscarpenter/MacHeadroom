@@ -43,11 +43,12 @@ struct PopoverView: View {
   private var header: some View {
     VStack(alignment: .leading, spacing: 8) {
       Picker("Metric", selection: $selectedTab) {
-        ForEach(PopoverTab.allCases) { tab in
+        ForEach(store.visibleTabs) { tab in
           Text(tab.rawValue).tag(tab)
         }
       }
       .pickerStyle(.segmented)
+      .controlSize(.small)
       .labelsHidden()
 
       HStack {
@@ -107,9 +108,11 @@ struct PopoverView: View {
                 .animation(reduceMotion ? nil : .default, value: store.topGPUApps)
             case .drives:
               DrivesPaneView(store: store)
-            case .ports:
+            case .network:
               PortsPaneView(store: store)
                 .animation(reduceMotion ? nil : .default, value: store.portGroups)
+            case .power:
+              PowerPaneView(store: store)
             }
           }
           .padding(12)
