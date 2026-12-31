@@ -88,13 +88,17 @@ actor SamplerService {
     return { DriveHealthSampler.sample() }
   }
 
-  /// nil in the sandboxed build: the read opens the SMC's user client,
-  /// so that build never attempts it. The sampler it captures holds the
-  /// connection for as long as this service lives.
+  /// nil in the App Store build (SMC code is compile-gated out behind
+  /// `DIRECT_SMC_TEMPERATURE`) and in any sandboxed build. The sampler it
+  /// captures holds the connection for as long as this service lives.
   static func liveTemperatureReader() -> (@Sendable () -> TemperatureReading?)? {
-    guard TemperatureCapability.current == .available else { return nil }
-    let sampler = SMCTemperatureSampler()
-    return { sampler.sample() }
+    #if DIRECT_SMC_TEMPERATURE
+      guard TemperatureCapability.current == .available else { return nil }
+      let sampler = SMCTemperatureSampler()
+      return { sampler.sample() }
+    #else
+      return nil
+    #endif
   }
 
   static func currentTimebase() -> mach_timebase_info_data_t {

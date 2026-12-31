@@ -1,5 +1,7 @@
 import Foundation
-import IOKit
+#if DIRECT_SMC_TEMPERATURE
+  import IOKit
+#endif
 import Testing
 import os
 
@@ -140,13 +142,17 @@ struct TemperatureSelectorTests {
     #expect(SMCKeyCode.string(SMCKeyCode.code("Te06")) == "Te06")
   }
 
-  @Test("The capability follows the sandbox, like drive health does")
+  @Test("The capability follows the build flavor and sandbox")
   func capabilityFollowsSandbox() {
     #expect(TemperatureCapability.forSandboxedBuild(true) == .sandboxed)
     #expect(TemperatureCapability.forSandboxedBuild(false) == .available)
-    #expect(
-      TemperatureCapability.current
-        == TemperatureCapability.forSandboxedBuild(AppSandboxStatus.current == .enabled))
+    #if DIRECT_SMC_TEMPERATURE
+      #expect(
+        TemperatureCapability.current
+          == TemperatureCapability.forSandboxedBuild(AppSandboxStatus.current == .enabled))
+    #else
+      #expect(TemperatureCapability.current == .sandboxed)
+    #endif
   }
 }
 
@@ -333,10 +339,14 @@ struct TemperatureTickTests {
     #expect(tick.temperature == nil)
   }
 
-  @Test("Only an unsandboxed build installs a temperature reader")
+  @Test("Only an unsandboxed Direct build installs a temperature reader")
   func defaultReaderFollowsSandbox() {
-    let isSandboxed = AppSandboxStatus.current == .enabled
-    #expect((SamplerService.liveTemperatureReader() == nil) == isSandboxed)
+    #if DIRECT_SMC_TEMPERATURE
+      let expectsReader = AppSandboxStatus.current == .disabled
+    #else
+      let expectsReader = false
+    #endif
+    #expect((SamplerService.liveTemperatureReader() != nil) == expectsReader)
   }
 }
 
@@ -388,46 +398,63 @@ struct StoreTemperatureTests {
 
 @Suite("Temperature live")
 struct TemperatureLiveTests {
-  /// The sandbox denies user clients, so this runs only in an
-  /// unsandboxed test host (see CLAUDE.md, "Verifying UI changes").
-  @Test(
-    "Unsandboxed SMC read returns a CPU and a GPU temperature",
-    .enabled(
-      if: AppSandboxStatus.current == .disabled && !TestHardware.isVirtualMachine,
-      "needs an unsandboxed host on a physical Mac"))
-  func liveRead() throws {
-    let sampler = SMCTemperatureSampler()
-    let start = ContinuousClock.now
-    let first = try #require(sampler.sample())
-    let firstDuration = ContinuousClock.now - start
-    let again = ContinuousClock.now
-    let second = try #require(sampler.sample())
-    let secondDuration = ContinuousClock.now - again
+  #if DIRECT_SMC_TEMPERATURE
+    /// The sandbox denies user clients, so this runs only in an
+    /// unsandboxed test host with DIRECT_SMC_TEMPERATURE enabled
+    /// (see CLAUDE.md, "Verifying UI changes").
+    @Test(
+      "Unsandboxed SMC read returns a CPU and a GPU temperature",
+      .enabled(
+        if: AppSandboxStatus.current == .disabled && !TestHardware.isVirtualMachine,
+        "needs an unsandboxed host on a physical Mac"))
+    func liveRead() throws {
+      let sampler = SMCTemperatureSampler()
+      let start = ContinuousClock.now
+      let first = try #require(sampler.sample())
+      let firstDuration = ContinuousClock.now - start
+      let again = ContinuousClock.now
+      let second = try #require(sampler.sample())
+      let secondDuration = ContinuousClock.now - again
 
-    let cpu = try #require(second.cpuCelsius)
-    let gpu = try #require(second.gpuCelsius)
-    #expect((10...130).contains(cpu))
-    #expect((10...130).contains(gpu))
-    print("TEMPERATURE first=\(first) in \(firstDuration), second=\(second) in \(secondDuration)")
-  }
+      let cpu = try #require(second.cpuCelsius)
+      let gpu = try #require(second.gpuCelsius)
+      #expect((10...130).contains(cpu))
+      #expect((10...130).contains(gpu))
+      print("TEMPERATURE first=\(first) in \(firstDuration), second=\(second) in \(secondDuration)")
+    }
 
-  /// The Direct-only gate rests on this denial. The spike's sandboxed
-  /// probe crashed before it could measure it, so the test host does:
-  /// its extra entitlements cover file reads, not user clients.
-  /// Measured December 20, 2026: 0xe00002e2, kIOReturnNotPermitted.
-  @Test(
-    "The App Sandbox denies the SMC user client",
-    .enabled(
-      if: AppSandboxStatus.current == .enabled && !TestHardware.isVirtualMachine,
-      "needs the sandboxed host on a physical Mac"))
-  func sandboxDeniesOpen() {
-    var connection: io_connect_t = 0
-    let result = HeadroomSMCOpen(&connection)
-    HeadroomSMCClose(connection)
+    /// The Direct-only gate rests on this denial. The spike's sandboxed
+    /// probe crashed before it could measure it, so the test host does:
+    /// its extra entitlements cover file reads, not user clients.
+    /// Measured December 20, 2026: 0xe00002e2, kIOReturnNotPermitted.
+    @Test(
+      "The App Sandbox denies the SMC user client",
+      .enabled(
+        if: AppSandboxStatus.current == .enabled && !TestHardware.isVirtualMachine,
+        "needs the sandboxed host on a physical Mac"))
+    func sandboxDeniesOpen() {
+      var connection: io_connect_t = 0
+      let result = HeadroomSMCOpen(&connection)
+      HeadroomSMCClose(connection)
 
-    print("SMC_SANDBOX_OPEN result=0x\(String(UInt32(bitPattern: result), radix: 16))")
-    #expect(
-      result != KERN_SUCCESS,
-      "The sandbox let the SMC open. Temperature is gated to Direct on the opposite result.")
-  }
+      print("SMC_SANDBOX_OPEN result=0x\(String(UInt32(bitPattern: result), radix: 16))")
+      #expect(
+        result != KERN_SUCCESS,
+        "The sandbox let the SMC open. Temperature is gated to Direct on the opposite result.")
+    }
+  #else
+    /// App Store builds compile without DIRECT_SMC_TEMPERATURE so no
+    /// AppleSMC strings or user-client calls ship in the App Store binary.
+    @Test("App Store binary compiles out AppleSMC and SMCTemperatureSampler")
+    func appStoreBuildHasNoSMCCode() throws {
+      #expect(TemperatureCapability.current == .sandboxed)
+      #expect(SamplerService.liveTemperatureReader() == nil)
+
+      let executableURL = try #require(Bundle.main.executableURL)
+      let binary = try Data(contentsOf: executableURL)
+      #expect(binary.range(of: Data("AppleSMC".utf8)) == nil)
+      #expect(binary.range(of: Data("HeadroomSMCOpen".utf8)) == nil)
+      #expect(binary.range(of: Data("SMCTemperatureSampler".utf8)) == nil)
+    }
+  #endif
 }

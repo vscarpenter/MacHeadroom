@@ -5,10 +5,12 @@
 //
 // Calling HeadroomSMCOpen opens a user client. The App Sandbox denies
 // it with kIOReturnNotPermitted (SANDBOX_NOTES.md, December 20, 2026),
-// so only the unsandboxed Direct build calls it. TemperatureCapability
-// is the gate.
+// so this header is compile-gated behind DIRECT_SMC_TEMPERATURE (set in
+// Configuration/Direct.xcconfig) and absent from Mac App Store binaries.
 #ifndef SMC_BRIDGE_H
 #define SMC_BRIDGE_H
+
+#ifdef DIRECT_SMC_TEMPERATURE
 
 #include <IOKit/IOKitLib.h>
 #include <mach/mach.h>
@@ -163,5 +165,7 @@ static inline bool HeadroomSMCReadFloat(io_connect_t connection, uint32_t key, f
   memcpy(value, bytes, sizeof(float));
   return true;
 }
+
+#endif  // DIRECT_SMC_TEMPERATURE
 
 #endif

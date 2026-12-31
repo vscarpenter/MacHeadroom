@@ -19,7 +19,12 @@ CODE_SIGN_ENTITLEMENTS = SystemHeadroom/SystemHeadroomDirect.entitlements
 // keys, and the shared Info.plist must never carry Sparkle keys into the
 // App Store flavor.
 INFOPLIST_FILE = SystemHeadroom/InfoDirect.plist
-SWIFT_ACTIVE_COMPILATION_CONDITIONS = $(inherited) DIRECT_EDITION
+// SMC temperature reading opens an undocumented AppleSMC user client that the
+// App Sandbox denies. DIRECT_SMC_TEMPERATURE compiles SMCBridge.h and
+// SMCTemperatureSampler into Direct builds only, while staying separate from
+// DIRECT_EDITION so unsandboxed tests can enable it without pulling in Sparkle.
+SWIFT_ACTIVE_COMPILATION_CONDITIONS = $(inherited) DIRECT_EDITION DIRECT_SMC_TEMPERATURE
+GCC_PREPROCESSOR_DEFINITIONS = $(inherited) DIRECT_SMC_TEMPERATURE=1
 DIRECT_EDITION_BUILD = YES
 FRAMEWORK_SEARCH_PATHS = $(inherited) $(SRCROOT)/Vendor/Sparkle
 OTHER_LDFLAGS = $(inherited) -framework Sparkle
