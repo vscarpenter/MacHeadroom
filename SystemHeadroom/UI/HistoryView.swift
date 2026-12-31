@@ -95,7 +95,8 @@ struct HistoryView: View {
         }
       }
       .pickerStyle(.segmented)
-      .frame(width: 210)
+      .labelsHidden()
+      .frame(width: 196)
 
       Button {
         Task { await reload() }
