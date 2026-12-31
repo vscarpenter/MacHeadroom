@@ -409,7 +409,8 @@ final class MonitorStore {
         memoryUsedBytes: systemSummary.memoryUsedBytes,
         memoryTotalBytes: systemSummary.memoryTotalBytes,
         memoryPressure: systemSummary.memoryPressure,
-        swapUsedBytes: systemSummary.swapUsedBytes)
+        swapUsedBytes: systemSummary.swapUsedBytes,
+        thermalState: tick.system.thermalState)
     case .processesAndHost:
       let metadata = Self.currentAppMetadata()
       let groups = GroupingEngine.group(measurements: tick.processes, metadataByPID: metadata)
@@ -421,7 +422,8 @@ final class MonitorStore {
         memoryUsedBytes: systemSummary.memoryUsedBytes,
         memoryTotalBytes: systemSummary.memoryTotalBytes,
         memoryPressure: systemSummary.memoryPressure,
-        swapUsedBytes: systemSummary.swapUsedBytes)
+        swapUsedBytes: systemSummary.swapUsedBytes,
+        thermalState: tick.system.thermalState)
       processMemoryMetric = tick.processMemoryMetric
       evaluateAlerts(
         groups: groups, convention: tick.convention,
@@ -634,7 +636,9 @@ final class MonitorStore {
         AppMetadata(
           pid: app.processIdentifier,
           bundleIdentifier: app.bundleIdentifier,
-          name: app.localizedName ?? "Unknown"
+          name: app.localizedName ?? "Unknown",
+          bundlePath: app.bundleURL?.path,
+          isRegularApp: app.activationPolicy == .regular
         )
       }
     )
@@ -671,7 +675,8 @@ final class MonitorStore {
       driveHealth: [DriveHealth] = [],
       canReadDriveHealth: Bool? = nil,
       temperature: TemperatureReading? = nil,
-      canReadTemperature: Bool? = nil
+      canReadTemperature: Bool? = nil,
+      memoryMetric: ProcessMemoryMetric = .physicalFootprint
     ) -> MonitorStore {
       let suiteName = "com.vinnycarpenter.SystemHeadroom.preview.\(UUID().uuidString)"
       guard let defaults = UserDefaults(suiteName: suiteName) else {
@@ -698,7 +703,7 @@ final class MonitorStore {
       store.driveHealth = driveHealth
       store.temperature = temperature
       store.systemSummary = summary
-      store.processMemoryMetric = canTerminate ? .physicalFootprint : .residentSize
+      store.processMemoryMetric = memoryMetric
       store.lastUpdated = Date()
       store.usesPorcelainAppearance = usesPorcelainAppearance
       return store

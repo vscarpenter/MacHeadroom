@@ -58,7 +58,9 @@ struct PopoverView: View {
           Text(
             CPUPresentation.classicLabel(
               cpuPercent: store.systemSummary.cpuPercent,
-              temperatureCelsius: store.temperature?.cpuCelsius, locale: locale))
+              temperatureCelsius: store.temperature?.cpuCelsius,
+              thermalState: store.systemSummary.thermalState,
+              locale: locale))
           Spacer()
           if store.systemSummary.memoryTotalBytes > 0 {
             Text(

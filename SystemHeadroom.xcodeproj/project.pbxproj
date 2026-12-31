@@ -149,6 +149,7 @@
 		D20000000000000000000014 /* BridgingHeader.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = BridgingHeader.h; sourceTree = "<group>"; };
 		D20000000000000000000015 /* TemperatureSampler.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TemperatureSampler.swift; sourceTree = "<group>"; };
 		D20000000000000000000016 /* SMCBridge.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = SMCBridge.h; sourceTree = "<group>"; };
+		D20000000000000000000017 /* TaskFootprintBridge.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = TaskFootprintBridge.h; sourceTree = "<group>"; };
 		E20000000000000000000001 /* CPUDeltaTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CPUDeltaTests.swift; sourceTree = "<group>"; };
 		E20000000000000000000002 /* GroupingEngineTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GroupingEngineTests.swift; sourceTree = "<group>"; };
 		E20000000000000000000003 /* PopoverLayoutTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PopoverLayoutTests.swift; sourceTree = "<group>"; };
@@ -373,6 +374,7 @@
 				D20000000000000000000014 /* BridgingHeader.h */,
 				D20000000000000000000015 /* TemperatureSampler.swift */,
 				D20000000000000000000016 /* SMCBridge.h */,
+				D20000000000000000000017 /* TaskFootprintBridge.h */,
 			);
 			path = Sampling;
 			sourceTree = "<group>";

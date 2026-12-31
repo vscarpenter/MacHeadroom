@@ -11,6 +11,8 @@ struct SystemSummary: Sendable, Equatable {
   var memoryPressure: MemoryPressureLevel? = nil
   /// Bytes of swap in use right now; nil when the read failed.
   var swapUsedBytes: UInt64? = nil
+  /// Public macOS thermal state (both editions).
+  var thermalState: ThermalStateLevel = .nominal
 }
 
 /// The GPU's state for one tick. The registry reading plus the

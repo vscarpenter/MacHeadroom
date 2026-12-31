@@ -54,10 +54,12 @@ enum TemperaturePresentation {
   }
 }
 
-/// The CPU tab has no stat rows, so its temperature rides the header.
+/// The CPU tab has no stat rows, so its temperature (or elevated macOS
+/// thermal state when SMC temperature is absent) rides the header.
 enum CPUPresentation {
-  /// Porcelain's detail line: "34.2% in use · 12.8 GB of 36 GB · 44°C".
-  /// Memory and temperature each drop out when unread.
+  /// Porcelain's detail line: "34.2% in use · 12.8 GB of 36 GB · 44°C"
+  /// (or "… · Thermal: Serious" when no SMC reading is available and macOS
+  /// reports elevated thermal pressure).
   static func usageDetail(
     _ summary: SystemSummary, temperatureCelsius: Double?, locale: Locale
   ) -> String {
@@ -71,20 +73,30 @@ enum CPUPresentation {
       celsius: temperatureCelsius, locale: locale)
     {
       parts.append(temperature)
+    } else if summary.thermalState > .nominal {
+      parts.append("Thermal: \(summary.thermalState.displayName)")
     }
     return parts.joined(separator: " · ")
   }
 
-  /// Classic's leading header label: "34.2% CPU · 44°C".
+  /// Classic's leading header label: "34.2% CPU · 44°C" (or "34.2% CPU · Serious"
+  /// when thermal state is elevated without an SMC temperature reading).
   static func classicLabel(
-    cpuPercent: Double?, temperatureCelsius: Double?, locale: Locale
+    cpuPercent: Double?,
+    temperatureCelsius: Double?,
+    thermalState: ThermalStateLevel = .nominal,
+    locale: Locale
   ) -> String {
     let cpu = "\(ValueFormatting.percent(cpuPercent)) CPU"
-    guard
-      let temperature = TemperaturePresentation.label(
-        celsius: temperatureCelsius, locale: locale)
-    else { return cpu }
-    return "\(cpu) · \(temperature)"
+    if let temperature = TemperaturePresentation.label(
+      celsius: temperatureCelsius, locale: locale)
+    {
+      return "\(cpu) · \(temperature)"
+    }
+    if thermalState > .nominal {
+      return "\(cpu) · \(thermalState.displayName)"
+    }
+    return cpu
   }
 }
 
@@ -114,11 +126,13 @@ enum GPUPresentation {
   }
 
   /// Utilization, then GPU memory when the driver reports it, then
-  /// temperature when this build may read it.
+  /// temperature when this build may read it (or macOS's public thermal state
+  /// when passed for builds without SMC temperature).
   /// `installedMemoryBytes` is the Mac's memory: on Apple silicon the
   /// GPU allocates out of it, so that is the honest scale for the bar.
   static func statRows(
     _ gpu: GPUSample, installedMemoryBytes: UInt64, temperatureCelsius: Double? = nil,
+    thermalState: ThermalStateLevel? = nil,
     locale: Locale = .current
   ) -> [StatRow] {
     var rows = [
@@ -165,6 +179,16 @@ enum GPUPresentation {
           value: temperature,
           usedFraction: nil,
           isAccented: false))
+    } else if let thermalState {
+      rows.append(
+        StatRow(
+          id: "thermal-state",
+          symbol: "thermometer.medium",
+          title: "Thermal State",
+          subtitle: thermalState.detail,
+          value: thermalState.displayName,
+          usedFraction: nil,
+          isAccented: thermalState >= .serious))
     }
     return rows
   }

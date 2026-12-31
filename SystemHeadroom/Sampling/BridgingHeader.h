@@ -3,3 +3,4 @@
 #include "PortTableABI.h"
 #include "NVMeSMARTBridge.h"
 #include "SMCBridge.h"
+#include "TaskFootprintBridge.h"

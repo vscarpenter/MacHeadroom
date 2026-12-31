@@ -56,10 +56,21 @@ enum SMCKeyCode {
 /// reading. Every rule here was measured on an M4 Pro
 /// (Evidence/temperature-spike/spike-results.md).
 enum TemperatureSelector {
-  /// Performance cores, efficiency cores, and the GPU.
+  /// Performance cores, efficiency cores, and the GPU on M1/M2/M4/M5 chips.
   private static let performancePrefix = "Tp"
   private static let efficiencyPrefix = "Te"
   private static let graphicsPrefix = "Tg"
+
+  /// Apple M3 chips place performance-core and GPU sensors under specific
+  /// `Tf` keys rather than `Tp`/`Tg` (credited to exelban/stats's M3 sensor
+  /// map; verified absent on M4 Pro where `TfC0`–`TfC4` exist instead).
+  static let m3PerformanceKeys: Set<String> = [
+    "Tf04", "Tf09", "Tf0A", "Tf0B", "Tf0D", "Tf0E",
+    "Tf44", "Tf49", "Tf4A", "Tf4B", "Tf4D", "Tf4E",
+  ]
+  static let m3GraphicsKeys: Set<String> = [
+    "Tf14", "Tf18", "Tf19", "Tf1A", "Tf24", "Tf28", "Tf29", "Tf2A",
+  ]
 
   static let plausibleCelsius: ClosedRange<Double> = 10...150
   /// What a performance-core key reads while its cores sleep.
@@ -68,6 +79,7 @@ enum TemperatureSelector {
   static func isTemperatureKey(_ key: String) -> Bool {
     key.hasPrefix(performancePrefix) || key.hasPrefix(efficiencyPrefix)
       || key.hasPrefix(graphicsPrefix)
+      || m3PerformanceKeys.contains(key) || m3GraphicsKeys.contains(key)
   }
 
   /// A sleeping performance core reads below 10 or exactly 40.0, so
@@ -81,21 +93,24 @@ enum TemperatureSelector {
   /// two or three keys a fixed offset apart, and the hottest is the
   /// variant the SMC's own hottest-point key reports.
   ///
-  /// CPU needs the performance family to exist, asleep or not. A chip
-  /// that names its performance cores some other way would otherwise
-  /// show its efficiency cores as the CPU's temperature, and those run
-  /// cooler under load.
+  /// CPU needs a recognized performance-core family (`Tp` or M3 `Tf` P-core
+  /// keys) to exist, asleep or not. A chip that names its performance cores
+  /// some other way would otherwise show its efficiency cores as the CPU's
+  /// temperature, and those run cooler under load.
   static func reading(from values: [SMCTemperatureValue]) -> TemperatureReading {
     var hottestCPU: Double?
     var hottestGPU: Double?
     var hasPerformanceKeys = false
     for value in values {
-      let isPerformance = value.key.hasPrefix(performancePrefix)
+      let isPerformance =
+        value.key.hasPrefix(performancePrefix) || m3PerformanceKeys.contains(value.key)
+      let isGraphics =
+        value.key.hasPrefix(graphicsPrefix) || m3GraphicsKeys.contains(value.key)
       hasPerformanceKeys = hasPerformanceKeys || isPerformance
       guard isPlausible(value.celsius) else { continue }
       if isPerformance || value.key.hasPrefix(efficiencyPrefix) {
         hottestCPU = max(hottestCPU ?? value.celsius, value.celsius)
-      } else if value.key.hasPrefix(graphicsPrefix) {
+      } else if isGraphics {
         hottestGPU = max(hottestGPU ?? value.celsius, value.celsius)
       }
     }

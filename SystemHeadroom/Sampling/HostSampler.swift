@@ -52,6 +52,47 @@ struct HostSwapSnapshot: Sendable, Equatable {
   let totalBytes: UInt64
 }
 
+/// Public macOS thermal state (`ProcessInfo.processInfo.thermalState`),
+/// available identically in both the Mac App Store and Direct editions.
+enum ThermalStateLevel: Int, Sendable, Equatable, Comparable {
+  case nominal = 0
+  case fair = 1
+  case serious = 2
+  case critical = 3
+
+  init(_ state: ProcessInfo.ThermalState) {
+    switch state {
+    case .nominal: self = .nominal
+    case .fair: self = .fair
+    case .serious: self = .serious
+    case .critical: self = .critical
+    @unknown default: self = .nominal
+    }
+  }
+
+  var displayName: String {
+    switch self {
+    case .nominal: "Nominal"
+    case .fair: "Fair"
+    case .serious: "Serious"
+    case .critical: "Critical"
+    }
+  }
+
+  var detail: String {
+    switch self {
+    case .nominal: "System thermals within normal limits"
+    case .fair: "Warm; fans may spin up"
+    case .serious: "Hot; macOS may throttle performance"
+    case .critical: "Thermal limit reached; performance throttled"
+    }
+  }
+
+  static func < (lhs: Self, rhs: Self) -> Bool {
+    lhs.rawValue < rhs.rawValue
+  }
+}
+
 enum HostSampler {
   /// Unlike `mach_task_self_`, `mach_host_self()` creates a send-right user
   /// reference on every call. Cache a single send right for the lifetime of the
@@ -133,5 +174,9 @@ enum HostSampler {
     var size = MemoryLayout<xsw_usage>.size
     guard sysctlbyname("vm.swapusage", &usage, &size, nil, 0) == 0 else { return nil }
     return HostSwapSnapshot(usedBytes: usage.xsu_used, totalBytes: usage.xsu_total)
+  }
+
+  static func sampleThermalState() -> ThermalStateLevel {
+    ThermalStateLevel(ProcessInfo.processInfo.thermalState)
   }
 }

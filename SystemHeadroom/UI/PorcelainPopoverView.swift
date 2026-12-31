@@ -280,7 +280,9 @@ struct PorcelainPopoverView: View {
         statRows(
           GPUPresentation.statRows(
             gpu, installedMemoryBytes: store.systemSummary.memoryTotalBytes,
-            temperatureCelsius: store.temperature?.gpuCelsius, locale: locale))
+            temperatureCelsius: store.temperature?.gpuCelsius,
+            thermalState: store.systemSummary.thermalState,
+            locale: locale))
         sectionLabel("Top GPU apps")
         gpuRanking(for: gpu)
       }

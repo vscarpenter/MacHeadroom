@@ -133,7 +133,9 @@ actor SamplerService {
       lastTickWasFull = false
       return MonitorTick(
         processes: [],
-        system: SystemSummary(cpuPercent: hostPercent, memoryUsedBytes: 0, memoryTotalBytes: 0),
+        system: SystemSummary(
+          cpuPercent: hostPercent, memoryUsedBytes: 0, memoryTotalBytes: 0,
+          thermalState: HostSampler.sampleThermalState()),
         processMemoryMetric: processMemoryMetric,
         convention: convention,
         logicalCoreCount: logicalCoreCount,
@@ -186,7 +188,9 @@ actor SamplerService {
       lastTickWasFull = false
       return MonitorTick(
         processes: measurements,
-        system: SystemSummary(cpuPercent: hostPercent, memoryUsedBytes: 0, memoryTotalBytes: 0),
+        system: SystemSummary(
+          cpuPercent: hostPercent, memoryUsedBytes: 0, memoryTotalBytes: 0,
+          thermalState: HostSampler.sampleThermalState()),
         processMemoryMetric: processMemoryMetric,
         convention: convention,
         logicalCoreCount: logicalCoreCount,
@@ -247,7 +251,8 @@ actor SamplerService {
         memoryUsedBytes: hostMemory?.usedBytes ?? 0,
         memoryTotalBytes: hostMemory?.totalBytes ?? 0,
         memoryPressure: memoryPressure,
-        swapUsedBytes: swap?.usedBytes
+        swapUsedBytes: swap?.usedBytes,
+        thermalState: HostSampler.sampleThermalState()
       ),
       processMemoryMetric: processMemoryMetric,
       convention: convention,

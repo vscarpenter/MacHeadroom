@@ -91,7 +91,9 @@ struct GPUPaneView: View {
         ForEach(
           GPUPresentation.statRows(
             gpu, installedMemoryBytes: store.systemSummary.memoryTotalBytes,
-            temperatureCelsius: store.temperature?.gpuCelsius, locale: locale)
+            temperatureCelsius: store.temperature?.gpuCelsius,
+            thermalState: store.systemSummary.thermalState,
+            locale: locale)
         ) { row in
           StatRowView(row: row)
         }

@@ -21,6 +21,8 @@ enum ProcessTableSampler {
     memoryMetric: ProcessMemoryMetric = .current
   ) -> ProcessTable {
     let ownUID = geteuid()
+    let ownPID = ProcessInfo.processInfo.processIdentifier
+    let isSandboxed = AppSandboxStatus.current == .enabled
     var seenPIDs: Set<Int32> = []
     let identities = enumerateProcesses().filter { seenPIDs.insert($0.pid).inserted }
     let names = Dictionary(
@@ -33,6 +35,8 @@ enum ProcessTableSampler {
         guard
           let task = taskMeasurement(
             for: identity.pid,
+            ownPID: ownPID,
+            isSandboxed: isSandboxed,
             memoryMetric: memoryMetric)
         else { return nil }
         return ProcessSnapshot(
@@ -42,7 +46,9 @@ enum ProcessTableSampler {
           name: identity.name,
           startIdentity: identity.startIdentity,
           cpuTimeTicks: task.cpuTimeTicks,
-          memoryBytes: task.memoryBytes
+          memoryBytes: task.memoryBytes,
+          executablePath: executablePath(for: identity.pid),
+          fullName: processName(for: identity.pid)
         )
       }
     return ProcessTable(
@@ -99,17 +105,20 @@ enum ProcessTableSampler {
 
   private static func taskMeasurement(
     for pid: Int32,
+    ownPID: Int32,
+    isSandboxed: Bool,
     memoryMetric: ProcessMemoryMetric
   ) -> (cpuTimeTicks: UInt64, memoryBytes: UInt64)? {
-    if memoryMetric == .physicalFootprint {
-      // `rusage_info_v2` returns both Mach absolute CPU ticks and physical
-      // footprint in one call, avoiding a redundant `proc_pidinfo` per process.
-      guard let usage = resourceUsage(for: pid),
+    if memoryMetric == .physicalFootprint, !isSandboxed || pid == ownPID {
+      // Unsandboxed builds (and self inside sandbox) get both Mach CPU ticks
+      // and physical footprint in a single `proc_pid_rusage` call.
+      if let usage = resourceUsage(for: pid),
         let memoryBytes = memoryMetric.value(
           residentBytes: 0,
           physicalFootprintBytes: usage.ri_phys_footprint)
-      else { return nil }
-      return (usage.ri_user_time + usage.ri_system_time, memoryBytes)
+      {
+        return (usage.ri_user_time + usage.ri_system_time, memoryBytes)
+      }
     }
 
     var taskInfo = proc_taskinfo()
@@ -118,20 +127,49 @@ enum ProcessTableSampler {
       proc_pidinfo(pid, PROC_PIDTASKINFO, 0, UnsafeMutableRawPointer(pointer), expectedBytes)
     }
     guard returnedBytes == expectedBytes else { return nil }
+
+    let footprint: UInt64? =
+      memoryMetric == .physicalFootprint ? taskNamePhysicalFootprintBytes(for: pid) : nil
     guard
       let memoryBytes = memoryMetric.value(
         residentBytes: taskInfo.pti_resident_size,
-        physicalFootprintBytes: nil)
+        physicalFootprintBytes: footprint)
     else { return nil }
     return (taskInfo.pti_total_user + taskInfo.pti_total_system, memoryBytes)
   }
 
-  /// `proc_pid_rusage` is available on every supported macOS version. It is
-  /// permitted for same-user processes only outside App Sandbox; callers gate
-  /// the sweep by ProcessMemoryMetric so the App Store build never makes a
-  /// guaranteed-to-fail call per process.
+  /// Reads physical footprint for a same-user process. Uses `proc_pid_rusage`
+  /// when permitted (unsandboxed builds and self), and falls back to public
+  /// `task_name_for_pid` + `task_info(TASK_VM_INFO)` inside the App Sandbox
+  /// (measured December 30, 2026: 948/949 same-user processes readable).
   static func physicalFootprintBytes(for pid: Int32) -> UInt64? {
-    resourceUsage(for: pid)?.ri_phys_footprint
+    if let rusage = resourceUsage(for: pid) {
+      return rusage.ri_phys_footprint
+    }
+    return taskNamePhysicalFootprintBytes(for: pid)
+  }
+
+  private static func taskNamePhysicalFootprintBytes(for pid: Int32) -> UInt64? {
+    var footprint: UInt64 = 0
+    guard HeadroomReadTaskPhysicalFootprint(pid, &footprint) else { return nil }
+    return footprint
+  }
+
+  private static func executablePath(for pid: Int32) -> String? {
+    var buffer = [CChar](repeating: 0, count: Int(MAXPATHLEN) * 4)
+    let length = proc_pidpath(pid, &buffer, UInt32(buffer.count))
+    guard length > 0 else { return nil }
+    let bytes = buffer.prefix(Int(length)).map { UInt8(bitPattern: $0) }
+    return String(decoding: bytes, as: UTF8.self)
+  }
+
+  private static func processName(for pid: Int32) -> String? {
+    var buffer = [CChar](repeating: 0, count: Int(MAXCOMLEN) * 2 + 1)
+    let length = proc_name(pid, &buffer, UInt32(buffer.count))
+    guard length > 0 else { return nil }
+    let bytes = buffer.prefix(Int(length)).map { UInt8(bitPattern: $0) }
+    let value = String(decoding: bytes, as: UTF8.self)
+    return value.isEmpty ? nil : value
   }
 
   private static func resourceUsage(for pid: Int32) -> rusage_info_v2? {

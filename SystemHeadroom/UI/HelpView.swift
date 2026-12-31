@@ -130,14 +130,15 @@ struct HelpView: View {
   }
 
   /// Follows the running build: only the unsandboxed edition can read
-  /// the chip's temperature sensors.
+  /// the chip's temperature sensors; the App Store edition shows macOS's
+  /// public thermal state instead.
   private var temperatureDetail: String {
     if store.canReadTemperature {
       return
-        "The CPU tab and the GPU tab each show the hottest sensor in that part of the chip. The two share one chip, so heavy work on either warms both. A Mac that reports no sensor shows no temperature."
+        "The CPU tab and the GPU tab each show the hottest sensor in that part of the chip. The two share one chip, so heavy work on either warms both. On Macs without readable sensors, System Headroom falls back to macOS Thermal State."
     } else {
       return
-        "CPU and GPU temperature appear only in the Direct edition, because the App Store sandbox blocks the chip's temperature sensors."
+        "The App Store edition shows macOS Thermal State (Nominal, Fair, Serious, or Critical) on the GPU tab and in the CPU header when the Mac warms up. Exact CPU and GPU sensor degrees appear only in the Direct edition, because the App Store sandbox blocks the chip's temperature sensors."
     }
   }
 

@@ -7,12 +7,12 @@ import Testing
 
 @Suite("Process memory metric")
 struct ProcessMemoryMetricTests {
-  @Test("Sandboxed builds use RSS while Direct builds use physical footprint")
+  @Test("Both App Store and Direct builds use physical footprint")
   func buildFlavorSelection() {
-    #expect(ProcessMemoryMetric.forSandboxedBuild(true) == .residentSize)
+    #expect(ProcessMemoryMetric.forSandboxedBuild(true) == .physicalFootprint)
     #expect(ProcessMemoryMetric.forSandboxedBuild(false) == .physicalFootprint)
     #expect(AppSandboxStatus.current == .enabled)
-    #expect(ProcessMemoryMetric.current == .residentSize)
+    #expect(ProcessMemoryMetric.current == .physicalFootprint)
   }
 
   @Test("Physical-footprint mode never silently falls back to RSS")
@@ -36,16 +36,18 @@ struct ProcessMemoryMetricTests {
     #expect(footprint > 0)
   }
 
-  @Test("The sandbox blocks another same-user process's physical footprint")
-  func otherPhysicalFootprintIsBlocked() throws {
+  @Test("Sandboxed builds read another same-user process's physical footprint via task_name_for_pid")
+  func otherPhysicalFootprintIsReadableInSandbox() throws {
     let finder = try #require(
       NSRunningApplication.runningApplications(
         withBundleIdentifier: "com.apple.finder"
       ).first)
     #expect(finder.processIdentifier != ProcessInfo.processInfo.processIdentifier)
-    #expect(
-      ProcessTableSampler.physicalFootprintBytes(
-        for: finder.processIdentifier) == nil)
+    for _ in 0..<25 {
+      let footprint = try #require(
+        ProcessTableSampler.physicalFootprintBytes(for: finder.processIdentifier))
+      #expect(footprint > 0)
+    }
   }
 }
 
