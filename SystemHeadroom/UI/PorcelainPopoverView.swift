@@ -9,6 +9,7 @@ struct PorcelainPopoverView: View {
   @Environment(\.colorSchemeContrast) private var colorSchemeContrast
   @Environment(\.locale) private var locale
   @Environment(\.openSettings) private var openSettings
+  @Environment(\.openWindow) private var openWindow
   @ScaledMetric(relativeTo: .largeTitle) private var headlineFontSize: CGFloat = 54
   @ScaledMetric(relativeTo: .title) private var headlineUnitFontSize: CGFloat = 30
   @ScaledMetric(relativeTo: .body) private var headerHeight: CGFloat = 222
@@ -443,6 +444,18 @@ struct PorcelainPopoverView: View {
       }
 
       Spacer()
+
+      Button {
+        SettingsWindowPresenter.present(open: { openWindow(id: HistoryWindowID.main) })
+      } label: {
+        Image(systemName: "chart.xyaxis.line")
+          .frame(width: 28, height: 28)
+          .contentShape(Rectangle())
+      }
+      .buttonStyle(.plain)
+      .foregroundStyle(palette.textPrimary)
+      .help("Headroom History")
+      .accessibilityLabel("Headroom History")
 
       Button {
         Task { await store.refreshNow() }

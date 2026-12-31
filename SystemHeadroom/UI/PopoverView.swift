@@ -5,6 +5,7 @@ struct PopoverView: View {
   @State private var selectedTab: PopoverTab
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
   @Environment(\.openSettings) private var openSettings
+  @Environment(\.openWindow) private var openWindow
   @Environment(\.locale) private var locale
 
   init(store: MonitorStore, initialTab: PopoverTab = .cpu) {
@@ -156,6 +157,15 @@ struct PopoverView: View {
       }
 
       Spacer()
+
+      Button {
+        SettingsWindowPresenter.present(open: { openWindow(id: HistoryWindowID.main) })
+      } label: {
+        Image(systemName: "chart.xyaxis.line")
+      }
+      .buttonStyle(.plain)
+      .help("Headroom History")
+      .accessibilityLabel("Headroom History")
 
       Button {
         Task { await store.refreshNow() }

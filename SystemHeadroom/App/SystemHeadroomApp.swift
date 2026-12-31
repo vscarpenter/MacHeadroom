@@ -2,7 +2,7 @@ import SwiftUI
 
 @main
 struct SystemHeadroomApp: App {
-  @State private var store = MonitorStore()
+  @State private var store = MonitorStore(startsHistoryRecorder: true)
   private static let instanceGuard = SingleInstanceGuard()
 
   init() {
@@ -17,6 +17,11 @@ struct SystemHeadroomApp: App {
       menuBarLabel
     }
     .menuBarExtraStyle(.window)
+
+    Window("Headroom History", id: HistoryWindowID.main) {
+      HistoryView(store: store)
+    }
+    .defaultSize(width: 760, height: 540)
 
     Settings {
       SettingsView(store: store)

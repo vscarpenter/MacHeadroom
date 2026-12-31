@@ -81,23 +81,27 @@ struct HelpView: View {
 
         HelpSection("Keep it current", systemImage: "arrow.clockwise") {
           HelpFact(
+            title: "Headroom History",
+            detail: "Select the chart button in the popover footer to open the History window (1h, 6h, 24h, and 7d timelines with hover scrubbing and spike markers). History records 1-minute host rollups locally in SQLite every 10 seconds (60 seconds in Low Power Mode) and can be paused or cleared in General."
+          )
+          HelpFact(
             title: "Refresh now",
             detail: "Use the refresh button at the bottom of the popover when you want a new sample immediately."
           )
           HelpFact(
             title: "Adjust the cadence",
-            detail: "In General, choose a sampling interval, show CPU in the menu bar, or launch System Headroom when you sign in."
+            detail: "In General, choose a sampling interval, customize the menu bar readout, or launch System Headroom when you sign in."
           )
         }
 
         HelpSection("Alerts", systemImage: "bell") {
           HelpFact(
-            title: "Sustained CPU alerts",
-            detail: "Turn on alerts in General to get a notification when an app stays above your threshold for as long as you choose. macOS asks once for permission. If nothing arrives, check System Settings, then Notifications, then System Headroom."
+            title: "Sustained CPU and system alerts",
+            detail: "Turn on alerts in General for sustained CPU use, critical memory pressure, low startup drive space (< 20 GB), or thermal throttling (Serious or Critical). macOS asks once for notification permission. If nothing arrives, check System Settings → Notifications → System Headroom."
           )
           HelpFact(
             title: "What counts",
-            detail: "Alerts measure against one core, the way Activity Monitor does. A row shown as 7% of the whole Mac can still be a full core. You get one notification per episode, and the same app waits five minutes before it can alert again."
+            detail: "CPU alerts measure against one core, the way Activity Monitor does. A row shown as 7% of the whole Mac can still be a full core. You get one notification per episode, and the same app waits five minutes before it can alert again. Control-click any CPU row to mute alerts for that app."
           )
         }
 

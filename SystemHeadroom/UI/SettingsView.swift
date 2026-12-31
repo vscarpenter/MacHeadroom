@@ -8,6 +8,7 @@ struct SettingsView: View {
   private let thresholdOptions = [50, 75, 90]
   private let sustainOptions = [30, 60, 120, 300]
   @State private var selectedTab: SettingsTab = .general
+  @State private var showingClearHistoryConfirmation = false
 
   init(
     store: MonitorStore,
@@ -124,6 +125,24 @@ struct SettingsView: View {
         .fixedSize(horizontal: false, vertical: true)
       }
 
+      Section("History") {
+        Toggle("Record headroom history locally", isOn: $store.historyRecordingEnabled)
+
+        HStack {
+          Text(
+            "Samples host telemetry every 10s (60s in Low Power Mode) and stores 1-minute rollups locally for 7 days."
+          )
+          .font(.caption)
+          .foregroundStyle(.secondary)
+          .fixedSize(horizontal: false, vertical: true)
+          Spacer(minLength: 8)
+          Button("Clear History…") {
+            showingClearHistoryConfirmation = true
+          }
+          .controlSize(.small)
+        }
+      }
+
       Section("Appearance") {
         Picker("Popover appearance", selection: $store.usesPorcelainAppearance) {
           Text("Porcelain Native").tag(true)
@@ -143,6 +162,18 @@ struct SettingsView: View {
     }
     .task {
       await store.refreshNotificationStatus()
+    }
+    .confirmationDialog(
+      "Clear all recorded history?",
+      isPresented: $showingClearHistoryConfirmation,
+      titleVisibility: .visible
+    ) {
+      Button("Clear History", role: .destructive) {
+        Task { await store.clearHistory() }
+      }
+      Button("Cancel", role: .cancel) {}
+    } message: {
+      Text("Removes all saved headroom rollups from this Mac.")
     }
   }
 }

@@ -32,6 +32,8 @@
 		D10000000000000000000015 /* TemperatureSampler.swift in Sources */ = {isa = PBXBuildFile; fileRef = D20000000000000000000015 /* TemperatureSampler.swift */; };
 		D10000000000000000000019 /* NetworkSampler.swift in Sources */ = {isa = PBXBuildFile; fileRef = D20000000000000000000019 /* NetworkSampler.swift */; };
 		D1000000000000000000001A /* PowerSampler.swift in Sources */ = {isa = PBXBuildFile; fileRef = D2000000000000000000001A /* PowerSampler.swift */; };
+		D1000000000000000000001B /* HistoryStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = D2000000000000000000001B /* HistoryStore.swift */; };
+		D1000000000000000000001C /* HistoryRecorder.swift in Sources */ = {isa = PBXBuildFile; fileRef = D2000000000000000000001C /* HistoryRecorder.swift */; };
 		E10000000000000000000001 /* CPUDeltaTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = E20000000000000000000001 /* CPUDeltaTests.swift */; };
 		E10000000000000000000002 /* GroupingEngineTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = E20000000000000000000002 /* GroupingEngineTests.swift */; };
 		E10000000000000000000003 /* PopoverLayoutTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = E20000000000000000000003 /* PopoverLayoutTests.swift */; };
@@ -68,6 +70,7 @@
 		E10000000000000000000023 /* NetworkSamplerTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = E20000000000000000000023 /* NetworkSamplerTests.swift */; };
 		E10000000000000000000024 /* PowerSamplerTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = E20000000000000000000024 /* PowerSamplerTests.swift */; };
 		E10000000000000000000025 /* ResourceAlertAndMenuBarTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = E20000000000000000000025 /* ResourceAlertAndMenuBarTests.swift */; };
+		E10000000000000000000026 /* HistoryTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = E20000000000000000000026 /* HistoryTests.swift */; };
 		F10000000000000000000001 /* AppMetadata.swift in Sources */ = {isa = PBXBuildFile; fileRef = F20000000000000000000001 /* AppMetadata.swift */; };
 		F10000000000000000000002 /* AppGroup.swift in Sources */ = {isa = PBXBuildFile; fileRef = F20000000000000000000002 /* AppGroup.swift */; };
 		F10000000000000000000003 /* GroupingEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = F20000000000000000000003 /* GroupingEngine.swift */; };
@@ -104,6 +107,7 @@
 		H10000000000000000000015 /* PorcelainPalette.swift in Sources */ = {isa = PBXBuildFile; fileRef = H20000000000000000000015 /* PorcelainPalette.swift */; };
 		H10000000000000000000016 /* PorcelainMetricPicker.swift in Sources */ = {isa = PBXBuildFile; fileRef = H20000000000000000000016 /* PorcelainMetricPicker.swift */; };
 		H10000000000000000000017 /* PorcelainRows.swift in Sources */ = {isa = PBXBuildFile; fileRef = H20000000000000000000017 /* PorcelainRows.swift */; };
+		H10000000000000000000018 /* HistoryView.swift in Sources */ = {isa = PBXBuildFile; fileRef = H20000000000000000000018 /* HistoryView.swift */; };
 		I10000000000000000000001 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = I20000000000000000000001 /* Assets.xcassets */; };
 /* End PBXBuildFile section */
 
@@ -160,6 +164,8 @@
 		D20000000000000000000018 /* NetworkCountersBridge.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = NetworkCountersBridge.h; sourceTree = "<group>"; };
 		D20000000000000000000019 /* NetworkSampler.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NetworkSampler.swift; sourceTree = "<group>"; };
 		D2000000000000000000001A /* PowerSampler.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PowerSampler.swift; sourceTree = "<group>"; };
+		D2000000000000000000001B /* HistoryStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HistoryStore.swift; sourceTree = "<group>"; };
+		D2000000000000000000001C /* HistoryRecorder.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HistoryRecorder.swift; sourceTree = "<group>"; };
 		E20000000000000000000001 /* CPUDeltaTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CPUDeltaTests.swift; sourceTree = "<group>"; };
 		E20000000000000000000002 /* GroupingEngineTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GroupingEngineTests.swift; sourceTree = "<group>"; };
 		E20000000000000000000003 /* PopoverLayoutTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PopoverLayoutTests.swift; sourceTree = "<group>"; };
@@ -196,6 +202,7 @@
 		E20000000000000000000023 /* NetworkSamplerTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NetworkSamplerTests.swift; sourceTree = "<group>"; };
 		E20000000000000000000024 /* PowerSamplerTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PowerSamplerTests.swift; sourceTree = "<group>"; };
 		E20000000000000000000025 /* ResourceAlertAndMenuBarTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ResourceAlertAndMenuBarTests.swift; sourceTree = "<group>"; };
+		E20000000000000000000026 /* HistoryTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HistoryTests.swift; sourceTree = "<group>"; };
 		F20000000000000000000001 /* AppMetadata.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppMetadata.swift; sourceTree = "<group>"; };
 		F20000000000000000000002 /* AppGroup.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppGroup.swift; sourceTree = "<group>"; };
 		F20000000000000000000003 /* GroupingEngine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GroupingEngine.swift; sourceTree = "<group>"; };
@@ -232,6 +239,7 @@
 		H20000000000000000000015 /* PorcelainPalette.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PorcelainPalette.swift; sourceTree = "<group>"; };
 		H20000000000000000000016 /* PorcelainMetricPicker.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PorcelainMetricPicker.swift; sourceTree = "<group>"; };
 		H20000000000000000000017 /* PorcelainRows.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PorcelainRows.swift; sourceTree = "<group>"; };
+		H20000000000000000000018 /* HistoryView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HistoryView.swift; sourceTree = "<group>"; };
 		I20000000000000000000001 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
@@ -364,6 +372,7 @@
 				E20000000000000000000023 /* NetworkSamplerTests.swift */,
 				E20000000000000000000024 /* PowerSamplerTests.swift */,
 				E20000000000000000000025 /* ResourceAlertAndMenuBarTests.swift */,
+				E20000000000000000000026 /* HistoryTests.swift */,
 			);
 			path = SystemHeadroomTests;
 			sourceTree = "<group>";
@@ -397,6 +406,8 @@
 				D20000000000000000000018 /* NetworkCountersBridge.h */,
 				D20000000000000000000019 /* NetworkSampler.swift */,
 				D2000000000000000000001A /* PowerSampler.swift */,
+				D2000000000000000000001B /* HistoryStore.swift */,
+				D2000000000000000000001C /* HistoryRecorder.swift */,
 			);
 			path = Sampling;
 			sourceTree = "<group>";
@@ -442,6 +453,7 @@
 				H20000000000000000000015 /* PorcelainPalette.swift */,
 				H20000000000000000000016 /* PorcelainMetricPicker.swift */,
 				H20000000000000000000017 /* PorcelainRows.swift */,
+				H20000000000000000000018 /* HistoryView.swift */,
 			);
 			path = UI;
 			sourceTree = "<group>";
@@ -588,6 +600,8 @@
 				D10000000000000000000015 /* TemperatureSampler.swift in Sources */,
 				D10000000000000000000019 /* NetworkSampler.swift in Sources */,
 				D1000000000000000000001A /* PowerSampler.swift in Sources */,
+				D1000000000000000000001B /* HistoryStore.swift in Sources */,
+				D1000000000000000000001C /* HistoryRecorder.swift in Sources */,
 				F10000000000000000000001 /* AppMetadata.swift in Sources */,
 				F10000000000000000000002 /* AppGroup.swift in Sources */,
 				F10000000000000000000003 /* GroupingEngine.swift in Sources */,
@@ -624,6 +638,7 @@
 				H10000000000000000000015 /* PorcelainPalette.swift in Sources */,
 				H10000000000000000000016 /* PorcelainMetricPicker.swift in Sources */,
 				H10000000000000000000017 /* PorcelainRows.swift in Sources */,
+				H10000000000000000000018 /* HistoryView.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -668,6 +683,7 @@
 				E10000000000000000000023 /* NetworkSamplerTests.swift in Sources */,
 				E10000000000000000000024 /* PowerSamplerTests.swift in Sources */,
 				E10000000000000000000025 /* ResourceAlertAndMenuBarTests.swift in Sources */,
+				E10000000000000000000026 /* HistoryTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

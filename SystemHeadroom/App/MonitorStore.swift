@@ -24,6 +24,7 @@ final class MonitorStore {
     static let thermalAlertsEnabled = "thermalAlertsEnabled"
     static let driveHealthAlertsEnabled = "driveHealthAlertsEnabled"
     static let mutedCPUAlertKeys = "mutedCPUAlertKeys"
+    static let historyRecordingEnabled = "historyRecordingEnabled"
   }
 
   private(set) var topCPUGroups: [AppGroup] = []
@@ -207,6 +208,23 @@ final class MonitorStore {
     }
   }
 
+  /// Local 1-minute host headroom history recorder (on by default; ~39 µs
+  /// per 10s host-only sample, slowing to 60s in Low Power Mode).
+  var historyRecordingEnabled: Bool {
+    didSet {
+      defaults.set(historyRecordingEnabled, forKey: DefaultsKey.historyRecordingEnabled)
+      guard let historyRecorder else { return }
+      let enabled = historyRecordingEnabled
+      Task {
+        if enabled {
+          await historyRecorder.start()
+        } else {
+          await historyRecorder.stop()
+        }
+      }
+    }
+  }
+
   @ObservationIgnored private var _launchAtLogin = false
 
   var launchAtLogin: Bool {
@@ -278,6 +296,8 @@ final class MonitorStore {
   private let defaults: UserDefaults
   private let alertDelivery: AlertDelivery
   private let hostnamesReader: @Sendable () -> [String]?
+  private let historyStore: HistoryStore?
+  private let historyRecorder: HistoryRecorder?
   private let topListLimit = 10
   private var timerTask: Task<Void, Never>?
   private var refreshTask: Task<Bool, Never>?
@@ -340,7 +360,9 @@ final class MonitorStore {
     hostnamesReader: @escaping @Sendable () -> [String]? = { HostsFile.readLoopbackNames() },
     driveHealthCapability: DriveHealthCapability = .current,
     temperatureCapability: TemperatureCapability = .current,
-    hasBatteryHardware: Bool = PowerSampler.hasBattery()
+    hasBatteryHardware: Bool = PowerSampler.hasBattery(),
+    historyStore: HistoryStore? = nil,
+    startsHistoryRecorder: Bool = false
   ) {
     self.canTerminate = capability == .available
     self.canReadDriveHealth = driveHealthCapability == .available
@@ -351,6 +373,17 @@ final class MonitorStore {
     self.defaults = defaults
     self.alertDelivery = alertDelivery
     self.hostnamesReader = hostnamesReader
+    if let historyStore {
+      self.historyStore = historyStore
+      self.historyRecorder = HistoryRecorder(store: historyStore)
+    } else if startsHistoryRecorder {
+      let liveStore = HistoryStore()
+      self.historyStore = liveStore
+      self.historyRecorder = HistoryRecorder(store: liveStore)
+    } else {
+      self.historyStore = nil
+      self.historyRecorder = nil
+    }
     _samplingInterval = Self.clampedSamplingInterval(
       defaults.double(forKey: DefaultsKey.samplingInterval))
     cpuConvention =
@@ -385,11 +418,39 @@ final class MonitorStore {
     } else {
       usesPorcelainAppearance = true
     }
+    if let storedHistory = defaults.object(
+      forKey: DefaultsKey.historyRecordingEnabled
+    ) as? Bool {
+      historyRecordingEnabled = storedHistory
+    } else {
+      historyRecordingEnabled = true
+    }
     // Property observers don't run during init, and querying SMAppService does
     // synchronous XPC, so Settings refreshes login-item status when it opens.
     if needsBackgroundSampling {
       start()
     }
+    if startsHistoryRecorder, historyRecordingEnabled, let historyRecorder {
+      Task { await historyRecorder.start() }
+    }
+  }
+
+  func loadHistory(range: HistoryRange) async -> [HistoryRollupRow] {
+    guard let historyStore else { return [] }
+    var rows = await historyStore.query(range: range)
+    if range == .oneHour, let live = await historyRecorder?.currentBucketSnapshot() {
+      if let last = rows.last, last.timestamp == live.timestamp {
+        rows[rows.count - 1] = live
+      } else if rows.last.map({ live.timestamp > $0.timestamp }) ?? true {
+        rows.append(live)
+      }
+    }
+    return rows
+  }
+
+  func clearHistory() async {
+    await historyRecorder?.resetAccumulator()
+    await historyStore?.clearAll()
   }
 
   func refreshLaunchAtLoginStatus() {
@@ -552,6 +613,7 @@ final class MonitorStore {
         groups: groups, convention: tick.convention,
         logicalCoreCount: tick.logicalCoreCount, now: SuspendingClock.now)
       evaluateSystemAlerts(now: SuspendingClock.now)
+      enrichHistory(from: tick, topCPU: topCPUGroups.first, topMemory: topMemoryGroups.first)
     case .full:
       let metadata = Self.currentAppMetadata()
       let groups = GroupingEngine.group(measurements: tick.processes, metadataByPID: metadata)
@@ -581,7 +643,43 @@ final class MonitorStore {
         groups: groups, convention: tick.convention,
         logicalCoreCount: tick.logicalCoreCount, now: SuspendingClock.now)
       evaluateSystemAlerts(now: SuspendingClock.now)
+      enrichHistory(from: tick, topCPU: topCPUGroups.first, topMemory: topMemoryGroups.first)
     }
+  }
+
+  private func enrichHistory(
+    from tick: MonitorTick, topCPU: AppGroup?, topMemory: AppGroup?
+  ) {
+    guard historyRecordingEnabled, let historyRecorder else { return }
+    let spikeLabel = Self.spikeLabel(from: tick, topCPU: topCPU, topMemory: topMemory)
+    let gpuPercent = tick.gpu?.utilizationPercent
+    let temperature = tick.temperature
+    guard gpuPercent != nil || temperature != nil || spikeLabel != nil else { return }
+    Task {
+      await historyRecorder.enrichFromLiveTick(
+        gpuPercent: gpuPercent,
+        temperature: temperature,
+        spikeLabel: spikeLabel)
+    }
+  }
+
+  static func spikeLabel(
+    from tick: MonitorTick, topCPU: AppGroup?, topMemory: AppGroup?
+  ) -> String? {
+    if let topCPU, let rawCPU = topCPU.cpuPercent, rawCPU.isFinite {
+      let corePercent =
+        tick.convention == .machineCapacity
+        ? rawCPU * Double(tick.logicalCoreCount)
+        : rawCPU
+      let machineElevated = (tick.system.cpuPercent ?? 0) >= 65
+      if machineElevated || corePercent >= 90 {
+        return "\(topCPU.name) (\(ValueFormatting.percent(rawCPU)))"
+      }
+    }
+    if tick.system.memoryPressure == .critical, let topMemory {
+      return "\(topMemory.name) (\(ValueFormatting.bytes(topMemory.memoryBytes)))"
+    }
+    return nil
   }
 
   /// True while something on screen has one sample and needs two: CPU
