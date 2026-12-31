@@ -168,15 +168,23 @@ extension View {
     modifier(QuitHoverModifier(enabled: enabled, isHovered: isHovered))
   }
 
-  /// Row-level quit context menu and VoiceOver actions. Applied only
-  /// when the store can terminate, so the sandboxed build's hierarchy
-  /// is untouched.
+  /// Row-level context menu and VoiceOver actions. Offers Mute/Unmute CPU
+  /// alerts in every edition, plus Quit / Force Quit when the store can
+  /// terminate processes (Direct edition).
   @ViewBuilder
   func quitContextMenu(for group: AppGroup, store: MonitorStore) -> some View {
+    let isMuted = store.isCPUAlertMuted(for: group)
+    let muteTitle =
+      isMuted ? "Unmute CPU Alerts for \(group.name)" : "Mute CPU Alerts for \(group.name)"
     if store.canTerminate {
       self
         .contextMenu {
+          Button(muteTitle) { store.toggleMuteCPUAlert(for: group) }
+          Divider()
           QuitMenuItems(group: group, store: store)
+        }
+        .accessibilityAction(named: isMuted ? "Unmute CPU Alerts" : "Mute CPU Alerts") {
+          store.toggleMuteCPUAlert(for: group)
         }
         .accessibilityAction(named: "Quit") { store.quit(group) }
         .accessibilityAction(named: "Force Quit") {
@@ -186,6 +194,12 @@ extension View {
         }
     } else {
       self
+        .contextMenu {
+          Button(muteTitle) { store.toggleMuteCPUAlert(for: group) }
+        }
+        .accessibilityAction(named: isMuted ? "Unmute CPU Alerts" : "Mute CPU Alerts") {
+          store.toggleMuteCPUAlert(for: group)
+        }
     }
   }
 }

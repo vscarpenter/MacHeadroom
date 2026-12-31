@@ -1,9 +1,11 @@
 import Foundation
 
-/// Per-process memory has two deliberately distinct meanings. Activity
-/// Monitor uses physical footprint. The App Sandbox denies that value for
-/// other processes, so the App Store build must use resident size (RSS) and
-/// label it. The unsandboxed Direct build can use physical footprint.
+/// Per-process memory accounting. Both editions now use physical footprint,
+/// matching Activity Monitor's Memory column: Direct reads it via
+/// `proc_pid_rusage(RUSAGE_INFO_V2)`, and the sandboxed Mac App Store edition
+/// reads it via public `task_name_for_pid` + `task_info(TASK_VM_INFO)`
+/// (measured December 30, 2026; SANDBOX_NOTES.md). `.residentSize` remains
+/// available for formatting/presentation tests and explicit overrides.
 enum ProcessMemoryMetric: Sendable, Equatable {
   case physicalFootprint
   case residentSize
@@ -13,7 +15,8 @@ enum ProcessMemoryMetric: Sendable, Equatable {
   }
 
   static func forSandboxedBuild(_ isSandboxed: Bool) -> ProcessMemoryMetric {
-    isSandboxed ? .residentSize : .physicalFootprint
+    _ = isSandboxed
+    return .physicalFootprint
   }
 
   func value(
@@ -60,4 +63,11 @@ struct ProcessSnapshot: Sendable, Equatable {
   let cpuTimeTicks: UInt64
   /// Bytes in the ProcessMemoryMetric selected for this build.
   let memoryBytes: UInt64
+  /// Full executable path from `proc_pidpath`, used to group nested app
+  /// helpers and XPC services back into their enclosing `.app` bundle.
+  var executablePath: String? = nil
+  /// Up to 31-byte name from `proc_name`, avoiding 16-byte `p_comm`
+  /// truncation during helper-suffix matching while keeping `name` as
+  /// `p_comm` for `ProcessGlossary` compatibility.
+  var fullName: String? = nil
 }

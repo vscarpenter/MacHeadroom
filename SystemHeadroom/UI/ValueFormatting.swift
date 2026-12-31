@@ -123,6 +123,60 @@ enum ValueFormatting {
     return "reading \(readText), writing \(writeText) megabytes per second"
   }
 
+  /// Human-friendly decimal network rate (`0 KB/s`, `142 KB/s`, `4.8 MB/s`, `1.2 GB/s`).
+  static func networkRate(_ bytesPerSecond: Double) -> String {
+    guard bytesPerSecond.isFinite else { return "—" }
+    let clamped = max(bytesPerSecond, 0)
+    if clamped < 1_000_000 {
+      let kb = (clamped / 1_000).rounded()
+      guard let whole = Int(exactly: kb) else { return "—" }
+      return "\(whole) KB/s"
+    }
+    if clamped < 1_000_000_000 {
+      let mb = clamped / 1_000_000
+      let tenths = (mb * 10).rounded() / 10
+      if tenths < 10 {
+        return String(format: "%.1f MB/s", tenths)
+      }
+      guard let whole = Int(exactly: mb.rounded()) else { return "—" }
+      return "\(whole) MB/s"
+    }
+    let gb = clamped / 1_000_000_000
+    return String(format: "%.1f GB/s", (gb * 10).rounded() / 10)
+  }
+
+  static func networkThroughput(_ throughput: NetworkThroughput?) -> String {
+    guard let throughput else { return "↓ — · ↑ —" }
+    return "↓ \(networkRate(throughput.downloadBytesPerSecond)) · "
+      + "↑ \(networkRate(throughput.uploadBytesPerSecond))"
+  }
+
+  static func spokenNetworkThroughput(_ throughput: NetworkThroughput?) -> String {
+    guard let throughput else { return "measuring network throughput" }
+    return "downloading \(networkRate(throughput.downloadBytesPerSecond)), "
+      + "uploading \(networkRate(throughput.uploadBytesPerSecond))"
+  }
+
+  static func watts(_ value: Double) -> String {
+    guard value.isFinite else { return "—" }
+    let clamped = max(value, 0)
+    let tenths = (clamped * 10).rounded() / 10
+    if tenths < 100 {
+      return String(format: "%.1f W", tenths)
+    }
+    guard let whole = Int(exactly: clamped.rounded()) else { return "—" }
+    return "\(whole) W"
+  }
+
+  static func durationMinutes(_ minutes: Int) -> String {
+    guard minutes > 0 else { return "—" }
+    let hours = minutes / 60
+    let remaining = minutes % 60
+    if hours == 0 { return "\(remaining)m" }
+    if remaining == 0 { return "\(hours)h" }
+    return "\(hours)h \(remaining)m"
+  }
+
   /// In the unit the reader's region uses for weather, so 38 C reads as
   /// 100°F in the United States.
   static func temperature(celsius: Int, locale: Locale) -> String {

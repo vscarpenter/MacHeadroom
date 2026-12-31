@@ -555,3 +555,72 @@ Caveats carried into the design: the key names are undocumented, and
 this spike measured one chip. A Mac whose SMC lacks these families shows
 no temperature. Stats lists M3 performance cores and GPU sensors under a
 `Tf` family that this build does not read.
+
+## Version 2.0.0 Phase 0 spike (December 30, 2026)
+
+Measured on macOS 27.3.1 (26C91), Mac16,11 (Apple M4 Pro). Two kits ran
+with standalone bundles carrying only `com.apple.security.app-sandbox`
+(verified by `real_home_list = denied`):
+
+- [`Evidence/feedback-release-spike/`](Evidence/feedback-release-spike/):
+  control + sandboxed Developer ID bundles.
+- [`Evidence/v2-power-network-spike/`](Evidence/v2-power-network-spike/):
+  control + sandboxed Developer ID + sandboxed Apple Development bundles.
+
+### Physical footprint inside the App Sandbox (supersedes the v1.0 RSS-only finding)
+
+The July 24, 2026 spike tested `proc_pid_rusage(RUSAGE_INFO_V2)` and
+recorded `EPERM` for non-self processes. That still holds (`EPERM` on
+943 of 943 non-self same-user processes). However, a second public-SDK
+route succeeds under the shipping App Sandbox with no extra entitlement:
+
+- **`task_name_for_pid` (`<mach/mach_traps.h>`) + `task_info(TASK_VM_INFO)` (`<mach/task.h>`):**
+  returned `phys_footprint` for **942 of 943 non-self same-user processes**
+  (948 of 949 including self) inside the sandboxed bundle, matching Direct
+  and `top -l 1 -stats pid,mem` (944 of 945 agreed within 1 printed unit).
+  Root and other-user processes remain invisible (0 of 377) in both editions.
+- **Cost:** a full same-user sweep (951 processes) with resident size plus
+  `task_name_for_pid`/`TASK_VM_INFO` took **1.68 ms** (faster than
+  `proc_pid_rusage` at 2.10 ms). Every returned name port must be released
+  with `mach_port_deallocate` to avoid Mach port leaks.
+- **Consequence:** Version 2.0.0 switches the Mac App Store edition from
+  RSS to physical footprint via `task_name_for_pid` + `TASK_VM_INFO`
+  (while keeping `proc_pid_rusage` for self and Direct, and never silently
+  falling back to RSS).
+
+### Grouping signals readable inside the App Sandbox
+
+- `proc_pidpath`: **941 of 943** same-user processes OK (`ENOENT=2`).
+- `proc_name` (31-byte name, avoiding 16-byte `p_comm` truncation):
+  **943 of 943** OK.
+- `NSWorkspace.runningApplications` listed 182 entries (only 13 `.regular`
+  apps), confirming that nested helpers and XPC/background apps listed by
+  `NSWorkspace` currently short-circuit parent/bundle grouping and cause
+  the largest memory gaps (e.g., Xcode Service + SWBBuildService = 467 MB,
+  Claude child `node` processes = 288 MB, ChatGPT helpers = 239 MB).
+- `responsibility_get_pid_responsible_for_pid` and `PROC_PIDCOALITIONINFO`
+  succeeded at runtime but have **no public SDK declaration**; App Store
+  2.0.0 stays on public APIs (`proc_pidpath` outermost `.app` bundle
+  resolution, `proc_name`, and `.regular`-app ancestry).
+
+### Power, Network, Thermal, and History signals inside the App Sandbox
+
+All agreed identically across unsandboxed control, sandboxed Developer ID,
+and sandboxed Apple Development:
+
+- `ProcessInfo.thermalState` and `isLowPowerModeEnabled`: allowed.
+- `IOPSCopyPowerSourcesInfo()`: allowed (**11–14 µs** avg); returns
+  `count=0` on desktop Macs.
+- `IOServiceMatching("AppleSmartBattery")` +
+  `IORegistryEntryCreateCFProperties`: allowed (**32–35 µs** avg, 29 keys).
+  **Desktop-Mac gotcha:** the service exists on desktop Macs with
+  `BatteryInstalled = 0` and `ExternalConnected = 1`. Gate the laptop-only
+  Power tab on `BatteryInstalled == true` (and/or an IOPS internal battery).
+- `sysctl(CTL_NET, PF_ROUTE, 0, 0, NET_RT_IFLIST2, 0)` (`if_msghdr2` /
+  `if_data64`): allowed (**171–323 µs**), providing true **64-bit** byte
+  counters without the 4 GiB wraparound of `getifaddrs`'s 32-bit `if_data`.
+- **Host-only History recorder cost:** **38.9 µs** per paced pass (2.3 µs
+  hot) for CPU ticks, VM stats, swap, pressure, and thermal state —
+  ~0.0004% of one core at a 10-second interval. SQLite 3.55.0 with scaled
+  integers uses 57.1 bytes/row (~2.5 MB for 30 days of 1-minute rows),
+  11 µs/insert with `wal_autocheckpoint=250`, and 1.36 ms for a 24h query.

@@ -242,6 +242,98 @@ struct GroupingEngineTests {
     #expect(groups.map(\.groupKey) == ["pid:800", "pid:801"])
     #expect(groups.map(\.name) == [" Helper", "My HelperApp"])
   }
+
+  @Test("Outermost .app bundle path extracts enclosing app from nested helpers and XPC services")
+  func outermostAppBundlePathExtraction() {
+    #expect(
+      GroupingEngine.outermostAppBundlePath(
+        for: "/Applications/Xcode.app/Contents/Developer/usr/libexec/Xcode Service.app/Contents/MacOS/Xcode Service")
+        == "/Applications/Xcode.app")
+    #expect(
+      GroupingEngine.outermostAppBundlePath(
+        for: "/Applications/ChatGPT.app/Contents/XPCServices/SkyComputerUseService.xpc/Contents/MacOS/SkyComputerUseService")
+        == "/Applications/ChatGPT.app")
+    #expect(GroupingEngine.outermostAppBundlePath(for: "/usr/bin/node") == nil)
+  }
+
+  @Test("Nested .app helpers listed by NSWorkspace consolidate under their enclosing app")
+  func nestedAppHelpersConsolidateUnderEnclosingApp() throws {
+    let measurements = [
+      measurement(
+        pid: 100, parentPID: 1, name: "Xcode", cpuPercent: 10, memoryBytes: 440,
+        executablePath: "/Applications/Xcode.app/Contents/MacOS/Xcode"),
+      measurement(
+        pid: 200, parentPID: 1, name: "Xcode Service", cpuPercent: 5, memoryBytes: 280,
+        executablePath: "/Applications/Xcode.app/Contents/Developer/usr/libexec/Xcode Service.app/Contents/MacOS/Xcode Service"),
+      measurement(
+        pid: 201, parentPID: 200, name: "SWBBuildService", cpuPercent: 15, memoryBytes: 180,
+        executablePath: "/Applications/Xcode.app/Contents/SharedFrameworks/SwiftBuild.framework/Versions/A/PlugIns/SWBBuildService.bundle/Contents/MacOS/SWBBuildService"),
+    ]
+    let metadata: [Int32: AppMetadata] = [
+      100: AppMetadata(
+        pid: 100, bundleIdentifier: "com.apple.dt.Xcode", name: "Xcode",
+        bundlePath: "/Applications/Xcode.app", isRegularApp: true),
+      200: AppMetadata(
+        pid: 200, bundleIdentifier: "com.apple.dt.mcp-server", name: "Xcode Service",
+        bundlePath: "/Applications/Xcode.app/Contents/Developer/usr/libexec/Xcode Service.app",
+        isRegularApp: false),
+    ]
+
+    let groups = GroupingEngine.group(measurements: measurements, metadataByPID: metadata)
+    #expect(groups.count == 1)
+    let xcode = try #require(groups.first)
+    #expect(xcode.groupKey == "com.apple.dt.Xcode")
+    #expect(xcode.processCount == 3)
+    #expect(xcode.memoryBytes == 900)
+    #expect(xcode.representativePID == 100)
+  }
+
+  @Test("Non-regular NSWorkspace background children walk ancestry to their regular parent app")
+  func nonRegularBackgroundChildWalksToParentApp() throws {
+    let measurements = [
+      measurement(
+        pid: 500, parentPID: 1, name: "Claude", cpuPercent: 4, memoryBytes: 300,
+        executablePath: "/Applications/Claude.app/Contents/MacOS/Claude"),
+      measurement(
+        pid: 510, parentPID: 500, name: "node", cpuPercent: 8, memoryBytes: 120,
+        executablePath: "/opt/homebrew/bin/node"),
+      measurement(
+        pid: 511, parentPID: 510, name: "node", cpuPercent: 2, memoryBytes: 90,
+        executablePath: "/opt/homebrew/bin/node"),
+    ]
+    let metadata: [Int32: AppMetadata] = [
+      500: AppMetadata(
+        pid: 500, bundleIdentifier: "com.anthropic.claudefordesktop", name: "Claude",
+        bundlePath: "/Applications/Claude.app", isRegularApp: true),
+      510: AppMetadata(
+        pid: 510, bundleIdentifier: nil, name: "node",
+        bundlePath: nil, isRegularApp: false),
+    ]
+
+    let groups = GroupingEngine.group(measurements: measurements, metadataByPID: metadata)
+    #expect(groups.count == 1)
+    let claude = try #require(groups.first)
+    #expect(claude.groupKey == "com.anthropic.claudefordesktop")
+    #expect(claude.processCount == 3)
+    #expect(claude.memoryBytes == 510)
+  }
+
+  @Test("Full 31-byte proc_name matches helpers whose 16-byte p_comm lost the Helper suffix")
+  func fullNameMatchesTruncatedCommandHelpers() throws {
+    let measurements = [
+      measurement(
+        pid: 900, parentPID: 1, name: "Microsoft Edge ", cpuPercent: 3, memoryBytes: 100,
+        fullName: "Microsoft Edge Helper"),
+    ]
+    let metadata: [Int32: AppMetadata] = [
+      42: AppMetadata(pid: 42, bundleIdentifier: "com.microsoft.edgemac", name: "Microsoft Edge"),
+    ]
+
+    let groups = GroupingEngine.group(measurements: measurements, metadataByPID: metadata)
+    let edge = try #require(groups.first)
+    #expect(edge.groupKey == "com.microsoft.edgemac")
+    #expect(edge.name == "Microsoft Edge")
+  }
 }
 
 private func measurement(
@@ -249,7 +341,9 @@ private func measurement(
   parentPID: Int32,
   name: String,
   cpuPercent: Double?,
-  memoryBytes: UInt64
+  memoryBytes: UInt64,
+  executablePath: String? = nil,
+  fullName: String? = nil
 ) -> ProcessMeasurement {
   ProcessMeasurement(
     snapshot: ProcessSnapshot(
@@ -259,7 +353,9 @@ private func measurement(
       name: name,
       startIdentity: "\(pid):0",
       cpuTimeTicks: 0,
-      memoryBytes: memoryBytes
+      memoryBytes: memoryBytes,
+      executablePath: executablePath,
+      fullName: fullName
     ),
     cpuPercent: cpuPercent
   )

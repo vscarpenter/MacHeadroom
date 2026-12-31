@@ -31,7 +31,7 @@ struct HelpView: View {
           HelpStep(
             number: 2,
             title: "Choose a tab",
-            detail: "Use the picker at the top to switch between CPU, Memory, GPU, Drives, and Ports."
+            detail: "Use the picker at the top to switch between CPU, Memory, GPU, Drives, Network, and (on portable Macs) Power."
           )
           HelpStep(
             number: 3,
@@ -62,12 +62,16 @@ struct HelpView: View {
             detail: drivesDetail
           )
           HelpFact(
-            title: "Ports",
-            detail: "This shows local processes that are listening for network connections. It does not show every connection your Mac makes."
+            title: "Network",
+            detail: "Shows live download and upload throughput across active network interfaces above the local processes listening for connections."
+          )
+          HelpFact(
+            title: "Power",
+            detail: "On portable Macs, shows battery charge, live wattage, estimated time remaining, battery health, and cycle count."
           )
           HelpFact(
             title: "Open or copy a port",
-            detail: "Select the … at the end of a Ports row, or Control-click the row, to open localhost and that port in your browser or to copy the address. Rows listening on 80 or 443 also offer the loopback names from your hosts file, so a reverse proxy opens under the name it routes by."
+            detail: "Select the … at the end of a Network port row, or Control-click the row, to open localhost and that port in your browser or to copy the address. Rows listening on 80 or 443 also offer the loopback names from your hosts file, so a reverse proxy opens under the name it routes by."
           )
           HelpFact(
             title: "Memory pressure and swap",
@@ -77,23 +81,27 @@ struct HelpView: View {
 
         HelpSection("Keep it current", systemImage: "arrow.clockwise") {
           HelpFact(
+            title: "Headroom History",
+            detail: "Select the chart button in the popover footer to open the History window (1h, 6h, 24h, and 7d timelines with hover scrubbing and spike markers). History records 1-minute host rollups locally in SQLite every 10 seconds (60 seconds in Low Power Mode) and can be paused or cleared in General."
+          )
+          HelpFact(
             title: "Refresh now",
             detail: "Use the refresh button at the bottom of the popover when you want a new sample immediately."
           )
           HelpFact(
             title: "Adjust the cadence",
-            detail: "In General, choose a sampling interval, show CPU in the menu bar, or launch System Headroom when you sign in."
+            detail: "In General, choose a sampling interval, customize the menu bar readout, or launch System Headroom when you sign in."
           )
         }
 
         HelpSection("Alerts", systemImage: "bell") {
           HelpFact(
-            title: "Sustained CPU alerts",
-            detail: "Turn on alerts in General to get a notification when an app stays above your threshold for as long as you choose. macOS asks once for permission. If nothing arrives, check System Settings, then Notifications, then System Headroom."
+            title: "Sustained CPU and system alerts",
+            detail: "Turn on alerts in General for sustained CPU use, critical memory pressure, low startup drive space (< 20 GB), or thermal throttling (Serious or Critical). macOS asks once for notification permission. If nothing arrives, check System Settings → Notifications → System Headroom."
           )
           HelpFact(
             title: "What counts",
-            detail: "Alerts measure against one core, the way Activity Monitor does. A row shown as 7% of the whole Mac can still be a full core. You get one notification per episode, and the same app waits five minutes before it can alert again."
+            detail: "CPU alerts measure against one core, the way Activity Monitor does. A row shown as 7% of the whole Mac can still be a full core. You get one notification per episode, and the same app waits five minutes before it can alert again. Control-click any CPU row to mute alerts for that app."
           )
         }
 
@@ -130,14 +138,15 @@ struct HelpView: View {
   }
 
   /// Follows the running build: only the unsandboxed edition can read
-  /// the chip's temperature sensors.
+  /// the chip's temperature sensors; the App Store edition shows macOS's
+  /// public thermal state instead.
   private var temperatureDetail: String {
     if store.canReadTemperature {
       return
-        "The CPU tab and the GPU tab each show the hottest sensor in that part of the chip. The two share one chip, so heavy work on either warms both. A Mac that reports no sensor shows no temperature."
+        "The CPU tab and the GPU tab each show the hottest sensor in that part of the chip. The two share one chip, so heavy work on either warms both. On Macs without readable sensors, System Headroom falls back to macOS Thermal State."
     } else {
       return
-        "CPU and GPU temperature appear only in the Direct edition, because the App Store sandbox blocks the chip's temperature sensors."
+        "The App Store edition shows macOS Thermal State (Nominal, Fair, Serious, or Critical) on the GPU tab and in the CPU header when the Mac warms up. Exact CPU and GPU sensor degrees appear only in the Direct edition, because the App Store sandbox blocks the chip's temperature sensors."
     }
   }
 

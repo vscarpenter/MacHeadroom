@@ -91,7 +91,9 @@ struct GPUPaneView: View {
         ForEach(
           GPUPresentation.statRows(
             gpu, installedMemoryBytes: store.systemSummary.memoryTotalBytes,
-            temperatureCelsius: store.temperature?.gpuCelsius, locale: locale)
+            temperatureCelsius: store.temperature?.gpuCelsius,
+            thermalState: store.systemSummary.thermalState,
+            locale: locale)
         ) { row in
           StatRowView(row: row)
         }
@@ -145,6 +147,25 @@ struct DrivesPaneView: View {
           locale: locale)
       ) { row in
         StatRowView(row: row)
+      }
+    }
+  }
+}
+
+struct PowerPaneView: View {
+  let store: MonitorStore
+
+  var body: some View {
+    switch PowerPresentation.paneState(power: store.power, hasSampled: store.lastUpdated != nil) {
+    case .waiting:
+      PaneMessage("No data yet")
+    case .unavailable:
+      PaneMessage("No battery detected")
+    case .ready:
+      if let power = store.power {
+        ForEach(PowerPresentation.rows(power)) { row in
+          StatRowView(row: row)
+        }
       }
     }
   }

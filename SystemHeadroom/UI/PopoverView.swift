@@ -5,6 +5,7 @@ struct PopoverView: View {
   @State private var selectedTab: PopoverTab
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
   @Environment(\.openSettings) private var openSettings
+  @Environment(\.openWindow) private var openWindow
   @Environment(\.locale) private var locale
 
   init(store: MonitorStore, initialTab: PopoverTab = .cpu) {
@@ -43,11 +44,12 @@ struct PopoverView: View {
   private var header: some View {
     VStack(alignment: .leading, spacing: 8) {
       Picker("Metric", selection: $selectedTab) {
-        ForEach(PopoverTab.allCases) { tab in
+        ForEach(store.visibleTabs) { tab in
           Text(tab.rawValue).tag(tab)
         }
       }
       .pickerStyle(.segmented)
+      .controlSize(.small)
       .labelsHidden()
 
       HStack {
@@ -58,7 +60,9 @@ struct PopoverView: View {
           Text(
             CPUPresentation.classicLabel(
               cpuPercent: store.systemSummary.cpuPercent,
-              temperatureCelsius: store.temperature?.cpuCelsius, locale: locale))
+              temperatureCelsius: store.temperature?.cpuCelsius,
+              thermalState: store.systemSummary.thermalState,
+              locale: locale))
           Spacer()
           if store.systemSummary.memoryTotalBytes > 0 {
             Text(
@@ -105,9 +109,11 @@ struct PopoverView: View {
                 .animation(reduceMotion ? nil : .default, value: store.topGPUApps)
             case .drives:
               DrivesPaneView(store: store)
-            case .ports:
+            case .network:
               PortsPaneView(store: store)
                 .animation(reduceMotion ? nil : .default, value: store.portGroups)
+            case .power:
+              PowerPaneView(store: store)
             }
           }
           .padding(12)
@@ -151,6 +157,15 @@ struct PopoverView: View {
       }
 
       Spacer()
+
+      Button {
+        SettingsWindowPresenter.present(open: { openWindow(id: HistoryWindowID.main) })
+      } label: {
+        Image(systemName: "chart.xyaxis.line")
+      }
+      .buttonStyle(.plain)
+      .help("Headroom History")
+      .accessibilityLabel("Headroom History")
 
       Button {
         Task { await store.refreshNow() }

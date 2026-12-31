@@ -6,6 +6,7 @@ import SwiftUI
 /// focus ring when keyboard-focused.
 struct PorcelainMetricPicker: View {
   @Binding var selection: PopoverTab
+  let tabs: [PopoverTab]
   let palette: PorcelainPalette
   @FocusState private var focusedTab: PopoverTab?
   @Environment(\.layoutDirection) private var layoutDirection
@@ -13,7 +14,7 @@ struct PorcelainMetricPicker: View {
 
   var body: some View {
     HStack(spacing: 0) {
-      ForEach(PopoverTab.allCases) { metric in
+      ForEach(tabs) { metric in
         let isSelected = selection == metric
         let isFocused = focusedTab == metric
         Button {
@@ -23,7 +24,7 @@ struct PorcelainMetricPicker: View {
             .font(.body.weight(isSelected ? .semibold : .regular))
             .foregroundStyle(isSelected ? palette.accent : palette.textSecondary)
             .lineLimit(1)
-            .minimumScaleFactor(0.85)
+            .minimumScaleFactor(0.75)
             .frame(maxWidth: .infinity)
             .frame(height: tabHeight)
             .background {
@@ -77,9 +78,8 @@ struct PorcelainMetricPicker: View {
   }
 
   private func moveSelection(by delta: Int) {
-    let tabs = PopoverTab.allCases
     let current = focusedTab ?? selection
-    guard let index = tabs.firstIndex(of: current) else { return }
+    guard !tabs.isEmpty, let index = tabs.firstIndex(of: current) else { return }
     let direction = layoutDirection == .rightToLeft ? -1 : 1
     let next = tabs[(index + (delta * direction) + tabs.count) % tabs.count]
     selection = next

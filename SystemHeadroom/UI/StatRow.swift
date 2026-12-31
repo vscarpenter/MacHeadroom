@@ -54,10 +54,12 @@ enum TemperaturePresentation {
   }
 }
 
-/// The CPU tab has no stat rows, so its temperature rides the header.
+/// The CPU tab has no stat rows, so its temperature (or elevated macOS
+/// thermal state when SMC temperature is absent) rides the header.
 enum CPUPresentation {
-  /// Porcelain's detail line: "34.2% in use · 12.8 GB of 36 GB · 44°C".
-  /// Memory and temperature each drop out when unread.
+  /// Porcelain's detail line: "34.2% in use · 12.8 GB of 36 GB · 44°C"
+  /// (or "… · Thermal: Serious" when no SMC reading is available and macOS
+  /// reports elevated thermal pressure).
   static func usageDetail(
     _ summary: SystemSummary, temperatureCelsius: Double?, locale: Locale
   ) -> String {
@@ -71,20 +73,30 @@ enum CPUPresentation {
       celsius: temperatureCelsius, locale: locale)
     {
       parts.append(temperature)
+    } else if summary.thermalState > .nominal {
+      parts.append("Thermal: \(summary.thermalState.displayName)")
     }
     return parts.joined(separator: " · ")
   }
 
-  /// Classic's leading header label: "34.2% CPU · 44°C".
+  /// Classic's leading header label: "34.2% CPU · 44°C" (or "34.2% CPU · Serious"
+  /// when thermal state is elevated without an SMC temperature reading).
   static func classicLabel(
-    cpuPercent: Double?, temperatureCelsius: Double?, locale: Locale
+    cpuPercent: Double?,
+    temperatureCelsius: Double?,
+    thermalState: ThermalStateLevel = .nominal,
+    locale: Locale
   ) -> String {
     let cpu = "\(ValueFormatting.percent(cpuPercent)) CPU"
-    guard
-      let temperature = TemperaturePresentation.label(
-        celsius: temperatureCelsius, locale: locale)
-    else { return cpu }
-    return "\(cpu) · \(temperature)"
+    if let temperature = TemperaturePresentation.label(
+      celsius: temperatureCelsius, locale: locale)
+    {
+      return "\(cpu) · \(temperature)"
+    }
+    if thermalState > .nominal {
+      return "\(cpu) · \(thermalState.displayName)"
+    }
+    return cpu
   }
 }
 
@@ -114,11 +126,13 @@ enum GPUPresentation {
   }
 
   /// Utilization, then GPU memory when the driver reports it, then
-  /// temperature when this build may read it.
+  /// temperature when this build may read it (or macOS's public thermal state
+  /// when passed for builds without SMC temperature).
   /// `installedMemoryBytes` is the Mac's memory: on Apple silicon the
   /// GPU allocates out of it, so that is the honest scale for the bar.
   static func statRows(
     _ gpu: GPUSample, installedMemoryBytes: UInt64, temperatureCelsius: Double? = nil,
+    thermalState: ThermalStateLevel? = nil,
     locale: Locale = .current
   ) -> [StatRow] {
     var rows = [
@@ -165,6 +179,16 @@ enum GPUPresentation {
           value: temperature,
           usedFraction: nil,
           isAccented: false))
+    } else if let thermalState {
+      rows.append(
+        StatRow(
+          id: "thermal-state",
+          symbol: "thermometer.medium",
+          title: "Thermal State",
+          subtitle: thermalState.detail,
+          value: thermalState.displayName,
+          usedFraction: nil,
+          isAccented: thermalState >= .serious))
     }
     return rows
   }
@@ -310,6 +334,176 @@ enum DrivesPresentation {
             isAccented: false))
       }
     }
+    return rows
+  }
+}
+
+enum NetworkPresentation {
+  static func usageDetail(
+    throughput: NetworkThroughput?,
+    portGroups: [PortGroup]?,
+    hasSampled: Bool
+  ) -> String {
+    guard hasSampled else { return HardwarePaneState.waitingDetail }
+    var parts: [String] = []
+    if let throughput {
+      parts.append(ValueFormatting.networkThroughput(throughput))
+    }
+    if let rows = portGroups {
+      let processWord = rows.count == 1 ? "process" : "processes"
+      parts.append("\(rows.count) \(processWord) listening")
+    } else if parts.isEmpty {
+      return "Network statistics unavailable"
+    }
+    return parts.joined(separator: " · ")
+  }
+
+  static func throughputRow(_ throughput: NetworkThroughput?) -> StatRow {
+    let subtitle: String
+    if let interfaces = throughput?.activeInterfaces, !interfaces.isEmpty {
+      subtitle = interfaces.joined(separator: ", ")
+    } else if throughput != nil {
+      subtitle = "Active interfaces"
+    } else {
+      subtitle = "Measuring…"
+    }
+    return StatRow(
+      id: "network-throughput",
+      symbol: "arrow.up.arrow.down",
+      title: "Network Activity",
+      subtitle: subtitle,
+      value: ValueFormatting.networkThroughput(throughput),
+      usedFraction: nil,
+      isAccented: false,
+      accessibilityLabelOverride:
+        "Network Activity, \(subtitle), \(ValueFormatting.spokenNetworkThroughput(throughput))")
+  }
+}
+
+enum PowerPresentation {
+  static func paneState(power: PowerSnapshot?, hasSampled: Bool) -> HardwarePaneState {
+    if power != nil { return .ready }
+    return hasSampled ? .unavailable : .waiting
+  }
+
+  static func headroomPercent(_ power: PowerSnapshot?) -> Int? {
+    power?.chargePercent
+  }
+
+  static func usageDetail(_ power: PowerSnapshot?, hasSampled: Bool = true) -> String {
+    guard let power else {
+      return hasSampled ? "No battery detected" : HardwarePaneState.waitingDetail
+    }
+    var parts = [power.state.displayName]
+    if let watts = power.powerWatts {
+      parts.append(ValueFormatting.watts(watts))
+    }
+    if let minutes = power.timeRemainingMinutes {
+      let suffix = power.state == .charging ? "to full" : "left"
+      parts.append("\(ValueFormatting.durationMinutes(minutes)) \(suffix)")
+    }
+    return parts.joined(separator: " · ")
+  }
+
+  static func rows(_ power: PowerSnapshot) -> [StatRow] {
+    let batterySymbol: String
+    switch power.state {
+    case .charging:
+      batterySymbol = "battery.100.bolt"
+    case .charged, .pluggedNotCharging:
+      batterySymbol = "powerplug"
+    case .battery:
+      switch power.chargePercent {
+      case 0...15: batterySymbol = "battery.0"
+      case 16...35: batterySymbol = "battery.25"
+      case 36...65: batterySymbol = "battery.50"
+      case 66...89: batterySymbol = "battery.75"
+      default: batterySymbol = "battery.100"
+      }
+    }
+
+    var chargeSubtitleParts = [power.state.displayName]
+    if let minutes = power.timeRemainingMinutes {
+      let suffix = power.state == .charging ? "to full" : "remaining"
+      chargeSubtitleParts.append("\(ValueFormatting.durationMinutes(minutes)) \(suffix)")
+    }
+    if power.isLowPowerMode {
+      chargeSubtitleParts.append("Low Power Mode")
+    }
+
+    var rows: [StatRow] = [
+      StatRow(
+        id: "power-battery",
+        symbol: batterySymbol,
+        title: "Battery",
+        subtitle: chargeSubtitleParts.joined(separator: " · "),
+        value: "\(power.chargePercent)%",
+        usedFraction: min(max(Double(power.chargePercent) / 100, 0), 1),
+        isAccented: power.state == .battery && power.chargePercent <= 20)
+    ]
+
+    if let watts = power.powerWatts {
+      let powerSubtitle: String
+      switch power.state {
+      case .battery:
+        powerSubtitle = "Drawing from battery"
+      case .charging:
+        if let adapter = power.adapterWatts {
+          powerSubtitle = "Charging · \(adapter) W adapter"
+        } else {
+          powerSubtitle = "Charging battery"
+        }
+      case .pluggedNotCharging, .charged:
+        if let adapter = power.adapterWatts {
+          powerSubtitle = "\(adapter) W power adapter"
+        } else {
+          powerSubtitle = "External power"
+        }
+      }
+      rows.append(
+        StatRow(
+          id: "power-watts",
+          symbol: "bolt.fill",
+          title: power.state == .charging ? "Charge Rate" : "Power Draw",
+          subtitle: powerSubtitle,
+          value: ValueFormatting.watts(watts),
+          usedFraction: nil,
+          isAccented: false))
+    } else if let adapter = power.adapterWatts {
+      rows.append(
+        StatRow(
+          id: "power-adapter",
+          symbol: "powerplug",
+          title: "Power Adapter",
+          subtitle: power.state.displayName,
+          value: "\(adapter) W",
+          usedFraction: nil,
+          isAccented: false))
+    }
+
+    if let health = power.healthPercent {
+      let cycleText = power.cycleCount.map { $0 == 1 ? "1 cycle" : "\($0) cycles" }
+      rows.append(
+        StatRow(
+          id: "power-health",
+          symbol: "heart",
+          title: "Battery Health",
+          subtitle: cycleText ?? "Maximum capacity",
+          value: "\(health)%",
+          usedFraction: min(max(Double(health) / 100, 0), 1),
+          isAccented: health < 80))
+    } else if let cycles = power.cycleCount {
+      rows.append(
+        StatRow(
+          id: "power-cycles",
+          symbol: "arrow.triangle.2.circlepath",
+          title: "Cycle Count",
+          subtitle: "Battery charge cycles",
+          value: "\(cycles)",
+          usedFraction: nil,
+          isAccented: false))
+    }
+
     return rows
   }
 }

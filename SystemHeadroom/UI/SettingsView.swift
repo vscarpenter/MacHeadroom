@@ -8,6 +8,7 @@ struct SettingsView: View {
   private let thresholdOptions = [50, 75, 90]
   private let sustainOptions = [30, 60, 120, 300]
   @State private var selectedTab: SettingsTab = .general
+  @State private var showingClearHistoryConfirmation = false
 
   init(
     store: MonitorStore,
@@ -29,7 +30,7 @@ struct SettingsView: View {
         .tabItem { Label("About", systemImage: "info.circle") }
         .tag(SettingsTab.about)
     }
-    .frame(width: 440)
+    .frame(width: 480)
   }
 
   private var general: some View {
@@ -50,7 +51,15 @@ struct SettingsView: View {
             .fixedSize(horizontal: false, vertical: true)
         }
 
-        Toggle("Show CPU percent in the menu bar", isOn: $store.showsMenuBarText)
+        Picker("Menu bar readout", selection: $store.menuBarDisplayMode) {
+          ForEach(
+            MenuBarDisplayMode.availableModes(
+              hasBattery: store.hasBatteryHardware,
+              canReadTemperature: store.canReadTemperature)
+          ) { mode in
+            Text(mode.title).tag(mode)
+          }
+        }
 
         Toggle(
           "Use Activity Monitor's per-core convention",
@@ -61,10 +70,10 @@ struct SettingsView: View {
         )
       }
 
-      Section("Alerts") {
-        Toggle("Notify me about sustained CPU use", isOn: $store.cpuAlertsEnabled)
+      Section {
+        Toggle("Sustained CPU use", isOn: $store.cpuAlertsEnabled)
 
-        if store.cpuAlertsEnabled, store.notificationsDenied {
+        if store.anyAlertEnabled, store.notificationsDenied {
           Label(
             "Notifications are off for System Headroom. Enable them in System Settings → Notifications to receive alerts.",
             systemImage: "exclamationmark.triangle"
@@ -88,33 +97,82 @@ struct SettingsView: View {
         }
         .disabled(!store.cpuAlertsEnabled)
 
+        Toggle("Critical memory pressure", isOn: $store.memoryPressureAlertsEnabled)
+        Toggle("Low startup drive space (< 20 GB)", isOn: $store.lowDiskAlertsEnabled)
+        Toggle("Thermal throttling (Serious or Critical)", isOn: $store.thermalAlertsEnabled)
+        if store.canReadDriveHealth {
+          Toggle("SSD health warnings", isOn: $store.driveHealthAlertsEnabled)
+        }
+
+        if !store.mutedCPUAlertKeys.isEmpty {
+          LabeledContent("Muted CPU alert apps") {
+            HStack(spacing: 8) {
+              Text("\(store.mutedCPUAlertKeys.count)")
+                .foregroundStyle(.secondary)
+                .monospacedDigit()
+              Button("Reset") {
+                store.clearMutedCPUAlerts()
+              }
+              .controlSize(.small)
+            }
+          }
+        }
+      } header: {
+        Text("Alerts")
+      } footer: {
         Text(
-          "Percent of one core, the way Activity Monitor counts. Alerts keep sampling running while the popover is closed, like the menu bar percent does."
+          "CPU thresholds measure one core, the way Activity Monitor counts. Enabled alerts keep lightweight monitoring running while the popover is closed."
         )
-        .font(.caption)
-        .foregroundStyle(.secondary)
-        .fixedSize(horizontal: false, vertical: true)
       }
 
-      Section("Appearance") {
+      Section {
+        Toggle("Record headroom history locally", isOn: $store.historyRecordingEnabled)
+
+        LabeledContent("Saved history") {
+          Button("Clear History…") {
+            showingClearHistoryConfirmation = true
+          }
+          .controlSize(.small)
+        }
+      } header: {
+        Text("History")
+      } footer: {
+        Text(
+          "Samples host telemetry every 10s (60s in Low Power Mode) and keeps 1-minute rollups locally for 7 days."
+        )
+      }
+
+      Section {
         Picker("Popover appearance", selection: $store.usesPorcelainAppearance) {
           Text("Porcelain Native").tag(true)
           Text("Classic compact").tag(false)
         }
         .help("Choose the visual style used by the menu bar popover.")
-
+      } header: {
+        Text("Appearance")
+      } footer: {
         Text("Porcelain Native is the default, with warmer surfaces and a clearer headroom view.")
-          .font(.caption)
-          .foregroundStyle(.secondary)
-          .fixedSize(horizontal: false, vertical: true)
       }
     }
-    .padding(20)
+    .formStyle(.grouped)
+    .frame(height: 560)
     .onAppear {
       store.refreshLaunchAtLoginStatus()
     }
     .task {
       await store.refreshNotificationStatus()
+    }
+    .confirmationDialog(
+      "Clear all recorded history?",
+      isPresented: $showingClearHistoryConfirmation,
+      titleVisibility: .visible
+    ) {
+      Button("Clear History", role: .destructive) {
+        Task { await store.clearHistory() }
+      }
+      Button("Cancel", role: .cancel) {}
+    } message: {
+      Text("Removes all saved headroom rollups from this Mac.")
     }
   }
 }

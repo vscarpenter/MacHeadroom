@@ -11,6 +11,8 @@ struct SystemSummary: Sendable, Equatable {
   var memoryPressure: MemoryPressureLevel? = nil
   /// Bytes of swap in use right now; nil when the read failed.
   var swapUsedBytes: UInt64? = nil
+  /// Public macOS thermal state (both editions).
+  var thermalState: ThermalStateLevel = .nominal
 }
 
 /// The GPU's state for one tick. The registry reading plus the
@@ -43,8 +45,9 @@ struct GPUSample: Sendable, Equatable {
 /// and SMART reads when only the menu bar percent or CPU alerts are active.
 enum SamplingScope: Int, Sendable, Equatable, Comparable {
   case hostCPUOnly = 0
-  case processesAndHost = 1
-  case full = 2
+  case hostMetrics = 1
+  case processesAndHost = 2
+  case full = 3
 
   static func < (lhs: SamplingScope, rhs: SamplingScope) -> Bool {
     lhs.rawValue < rhs.rawValue
@@ -78,6 +81,11 @@ struct MonitorTick: Sendable, Equatable {
   /// nil in the sandboxed build, which may not read the SMC, and on a
   /// Mac whose SMC holds no temperature key.
   var temperature: TemperatureReading? = nil
+  /// Live network throughput across active physical interfaces; nil until two
+  /// ticks span a usable window.
+  var networkThroughput: NetworkThroughput? = nil
+  /// Battery and power telemetry on portable Macs; nil on desktop Macs.
+  var power: PowerSnapshot? = nil
   /// Which portion of the system this tick collected; the store merges
   /// narrower background ticks without wiping fields from the last full tick.
   var scope: SamplingScope = .full

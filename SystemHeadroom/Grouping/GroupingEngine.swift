@@ -3,10 +3,16 @@
 /// SamplerService and the live app-metadata lookup already produced.
 ///
 /// Resolution order per process:
-/// 1. Direct app metadata for this pid.
-/// 2. Walk the parent chain to the nearest ancestor with app metadata.
-/// 3. Strip a " Helper" suffix and match a currently running app by name.
-/// 4. Stand alone as a single-process group.
+/// 1. Enclosing outer `.app` bundle matching a running app (collapses nested
+///    helpers and XPC services like `Xcode Service.app` or `Chrome Helper.app`).
+/// 2. Direct app metadata for a `.regular` app; non-regular helpers listed by
+///    `NSWorkspace` walk ancestors first so child helpers (e.g. Electron `node`)
+///    stay inside their launching app.
+/// 3. Walk the parent chain to the nearest ancestor with app metadata or an
+///    enclosing `.app` bundle.
+/// 4. Strip a " Helper" suffix (preferring 31-char `fullName` over 16-char
+///    `p_comm`) and match a running app by name, with 16-byte truncation fallback.
+/// 5. Stand alone as a single-process group.
 enum GroupingEngine {
   private static let maxCommandBytes = 16
 
@@ -21,6 +27,7 @@ enum GroupingEngine {
       uniquingKeysWith: { first, _ in first }
     )
     let sortedMetadata = metadataByPID.values.sorted { $0.pid < $1.pid }
+    let appByBundlePath = buildBundlePathIndex(from: sortedMetadata)
 
     var childrenByGroupKey: [String: [ProcessMeasurement]] = [:]
     var identityByGroupKey: [String: (name: String, bundleIdentifier: String?, pid: Int32)] = [:]
@@ -31,7 +38,8 @@ enum GroupingEngine {
         for: measurement.snapshot,
         snapshotsByPID: snapshotsByPID,
         metadataByPID: metadataByPID,
-        sortedMetadata: sortedMetadata
+        sortedMetadata: sortedMetadata,
+        appByBundlePath: appByBundlePath
       )
       if childrenByGroupKey[identity.key] == nil {
         groupOrder.append(identity.key)
@@ -130,24 +138,113 @@ enum GroupingEngine {
     return values.reduce(0, +)
   }
 
+  /// Returns the outermost `.app` bundle path enclosing `path`, or nil when
+  /// `path` does not sit inside an `.app` bundle. For example,
+  /// `/Applications/Xcode.app/Contents/.../Xcode Service.app/Contents/MacOS/Xcode Service`
+  /// returns `/Applications/Xcode.app`.
+  static func outermostAppBundlePath(for path: String) -> String? {
+    let trimmed = normalizedPath(path)
+    guard !trimmed.isEmpty else { return nil }
+    var prefix = trimmed.hasPrefix("/") ? "" : nil
+    for component in trimmed.split(separator: "/", omittingEmptySubsequences: true) {
+      prefix = (prefix ?? "") + "/" + component
+      if component.hasSuffix(".app"), component.count > 4 {
+        return prefix
+      }
+    }
+    return nil
+  }
+
+  private static func normalizedPath(_ path: String) -> String {
+    var value = path
+    while value.count > 1, value.hasSuffix("/") {
+      value.removeLast()
+    }
+    return value
+  }
+
+  /// Indexes running apps by normalized `.app` bundle path. Prefers `.regular`
+  /// apps over background helpers at the same path, then lowest PID.
+  private static func buildBundlePathIndex(
+    from sortedMetadata: [AppMetadata]
+  ) -> [String: AppMetadata] {
+    var index: [String: AppMetadata] = [:]
+    for app in sortedMetadata {
+      guard let rawPath = app.bundlePath else { continue }
+      let path = normalizedPath(rawPath)
+      guard !path.isEmpty else { continue }
+      if let existing = index[path] {
+        if !existing.isRegularApp, app.isRegularApp {
+          index[path] = app
+        }
+      } else {
+        index[path] = app
+      }
+    }
+    return index
+  }
+
+  private static func enclosingApp(
+    for snapshot: ProcessSnapshot,
+    directMetadata: AppMetadata?,
+    appByBundlePath: [String: AppMetadata]
+  ) -> AppMetadata? {
+    let candidatePaths = [snapshot.executablePath, directMetadata?.bundlePath].compactMap { $0 }
+    for path in candidatePaths {
+      guard let outer = outermostAppBundlePath(for: path),
+        let owner = appByBundlePath[outer]
+      else { continue }
+      if let direct = directMetadata,
+        let directPath = direct.bundlePath.map(normalizedPath),
+        directPath == outer,
+        direct.pid == owner.pid
+      {
+        return owner
+      }
+      if directMetadata == nil || directMetadata?.pid != owner.pid {
+        return owner
+      }
+    }
+    return nil
+  }
+
   private static func resolveIdentity(
     for snapshot: ProcessSnapshot,
     snapshotsByPID: [Int32: ProcessSnapshot],
     metadataByPID: [Int32: AppMetadata],
-    sortedMetadata: [AppMetadata]
+    sortedMetadata: [AppMetadata],
+    appByBundlePath: [String: AppMetadata]
   ) -> (key: String, name: String, bundleIdentifier: String?, pid: Int32) {
-    if let metadata = metadataByPID[snapshot.pid] {
+    let directMetadata = metadataByPID[snapshot.pid]
+
+    if let owner = enclosingApp(
+      for: snapshot, directMetadata: directMetadata, appByBundlePath: appByBundlePath)
+    {
+      return (groupKey(for: owner), owner.name, owner.bundleIdentifier, owner.pid)
+    }
+
+    if let metadata = directMetadata, metadata.isRegularApp {
       return (groupKey(for: metadata), metadata.name, metadata.bundleIdentifier, metadata.pid)
     }
 
-    if let ancestorMetadata = resolveViaAncestry(from: snapshot, snapshotsByPID: snapshotsByPID, metadataByPID: metadataByPID) {
+    if let ancestorMetadata = resolveViaAncestry(
+      from: snapshot,
+      snapshotsByPID: snapshotsByPID,
+      metadataByPID: metadataByPID,
+      appByBundlePath: appByBundlePath)
+    {
       return (
         groupKey(for: ancestorMetadata), ancestorMetadata.name, ancestorMetadata.bundleIdentifier,
         ancestorMetadata.pid
       )
     }
 
-    if let strippedName = strippingHelperSuffix(snapshot.name) {
+    if let metadata = directMetadata {
+      return (groupKey(for: metadata), metadata.name, metadata.bundleIdentifier, metadata.pid)
+    }
+
+    let helperLookupName = snapshot.fullName ?? snapshot.name
+    if let strippedName = strippingHelperSuffix(helperLookupName) {
       if let match = sortedMetadata.first(where: { $0.name == strippedName }) {
         return (groupKey(for: match), match.name, match.bundleIdentifier, match.pid)
       }
@@ -166,20 +263,34 @@ enum GroupingEngine {
   private static func resolveViaAncestry(
     from snapshot: ProcessSnapshot,
     snapshotsByPID: [Int32: ProcessSnapshot],
-    metadataByPID: [Int32: AppMetadata]
+    metadataByPID: [Int32: AppMetadata],
+    appByBundlePath: [String: AppMetadata]
   ) -> AppMetadata? {
     var currentPID = snapshot.pid
     var visited: Set<Int32> = []
+    var firstNonRegular: AppMetadata?
 
     while let current = snapshotsByPID[currentPID], !visited.contains(currentPID) {
       visited.insert(currentPID)
       let parentPID = current.parentPID
-      if let parentMetadata = metadataByPID[parentPID] {
-        return parentMetadata
+      let parentMetadata = metadataByPID[parentPID]
+      if let parentSnapshot = snapshotsByPID[parentPID],
+        let owner = enclosingApp(
+          for: parentSnapshot, directMetadata: parentMetadata, appByBundlePath: appByBundlePath)
+      {
+        return owner
+      }
+      if let parentMetadata {
+        if parentMetadata.isRegularApp {
+          return parentMetadata
+        }
+        if firstNonRegular == nil {
+          firstNonRegular = parentMetadata
+        }
       }
       currentPID = parentPID
     }
-    return nil
+    return firstNonRegular
   }
 
   private static func groupKey(for metadata: AppMetadata) -> String {

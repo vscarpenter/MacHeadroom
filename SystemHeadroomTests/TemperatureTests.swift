@@ -121,16 +121,30 @@ struct TemperatureSelectorTests {
         == TemperatureReading(cpuCelsius: nil, gpuCelsius: nil))
   }
 
-  @Test("Only the three measured families are read")
+  @Test("Only recognized M-series CPU and GPU sensor keys are read")
   func keyFilter() {
     #expect(TemperatureSelector.isTemperatureKey("Tp1x"))
     #expect(TemperatureSelector.isTemperatureKey("Te06"))
     #expect(TemperatureSelector.isTemperatureKey("Tg0z"))
+    #expect(TemperatureSelector.isTemperatureKey("Tf04"))
+    #expect(TemperatureSelector.isTemperatureKey("Tf14"))
+    #expect(!TemperatureSelector.isTemperatureKey("TfC0"))
     #expect(!TemperatureSelector.isTemperatureKey("TCMz"))
     #expect(!TemperatureSelector.isTemperatureKey("TP0P"))
     #expect(!TemperatureSelector.isTemperatureKey("TG0P"))
-    #expect(!TemperatureSelector.isTemperatureKey("Tf14"))
     #expect(!TemperatureSelector.isTemperatureKey("#KEY"))
+  }
+
+  @Test("M3 Tf performance-core and GPU keys produce CPU and GPU readings while ignoring TfC keys")
+  func m3KeysReading() {
+    let reading = TemperatureSelector.reading(
+      from: Self.values([
+        ("Te05", 42.1), ("Tf04", 68.5), ("Tf09", 40.0),
+        ("Tf14", 57.2), ("Tf2A", 61.8), ("TfC0", 95.0),
+      ]))
+
+    #expect(reading.cpuCelsius == 68.5)
+    #expect(reading.gpuCelsius == 61.8)
   }
 
   @Test("Key codes pack four characters, first character high")
@@ -253,6 +267,28 @@ struct TemperaturePresentationTests {
       CPUPresentation.classicLabel(
         cpuPercent: 34.2, temperatureCelsius: 43.59, locale: Self.britain)
         == "\(ValueFormatting.percent(34.2)) CPU · \(label)")
+  }
+
+  @Test("Elevated thermal state surfaces when SMC temperature is absent")
+  func thermalStateFallbackPresentation() throws {
+    let hotSummary = SystemSummary(
+      cpuPercent: 34.2, memoryUsedBytes: 12_800_000_000, memoryTotalBytes: 36_000_000_000,
+      thermalState: .serious)
+    let detail = CPUPresentation.usageDetail(
+      hotSummary, temperatureCelsius: nil, locale: Self.britain)
+    #expect(detail.hasSuffix(" · Thermal: Serious"))
+
+    let classic = CPUPresentation.classicLabel(
+      cpuPercent: 34.2, temperatureCelsius: nil, thermalState: .critical, locale: Self.britain)
+    #expect(classic == "\(ValueFormatting.percent(34.2)) CPU · Critical")
+
+    let rows = GPUPresentation.statRows(
+      PreviewFixtures.gpuSample, installedMemoryBytes: 48_000_000_000,
+      temperatureCelsius: nil, thermalState: .serious, locale: Self.britain)
+    #expect(rows.map(\.id) == ["gpu-utilization", "gpu-memory", "thermal-state"])
+    let thermalRow = try #require(rows.last)
+    #expect(thermalRow.value == "Serious")
+    #expect(thermalRow.isAccented)
   }
 }
 

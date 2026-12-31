@@ -6,17 +6,21 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 System Headroom is a native macOS menu bar app (SwiftUI `MenuBarExtra`,
 macOS 14+, Swift 6 strict concurrency) that shows top-10 CPU, memory, and
-GPU consumers, collapsing every process that belongs to one app into a
-single row, plus drive headroom and listening ports. It ships in two
-editions from the same source: a paid, sandboxed Mac App Store edition
-(`com.vinnycarpenter.MacHeadroom`; RSS memory, Sparkle-free, no network, no
-quit UI, no SMART) and a free, unsandboxed Direct edition
+GPU consumers, collapsing every process and nested helper that belongs to
+one app into a single row, plus drive headroom, live network throughput &
+listening ports, laptop battery/power telemetry, adaptive menu bar readouts,
+multi-resource alerts, and a local SQLite Headroom History & Charts window.
+It ships in two editions from the same source: a paid, sandboxed Mac App
+Store edition (`com.vinnycarpenter.MacHeadroom`; physical-footprint memory,
+public macOS thermal state, Sparkle-free, no network, no quit UI, no SMART,
+no SMC code) and a free, unsandboxed Direct edition
 (`com.vinnycarpenter.SystemHeadroom.Direct`; physical-footprint memory,
 Sparkle updates, quit/force-quit controls, NVMe SMART health, CPU and GPU
-temperature). The original
-build brief is `claude-code-prompt-menu-bar-monitor.md`; the sandbox
-constraints and why App Store memory means resident size (not
-`phys_footprint`) are documented with evidence in `SANDBOX_NOTES.md`.
+temperature). The original build brief is
+`claude-code-prompt-menu-bar-monitor.md`; all sandbox measurements and
+constraints (including why `task_name_for_pid` + `task_info(TASK_VM_INFO)`
+succeeds for physical footprint inside the App Sandbox) are documented with
+dated evidence in `SANDBOX_NOTES.md`.
 
 ## Build and test
 
@@ -63,42 +67,63 @@ hand-rolled ID scheme (`E1…/E2…` test files, `H1…/H2…` UI files, etc.).
 Data flows one way, with purity boundaries that make the interesting
 logic fixture-testable:
 
-- `Sampling/` reads the process table (`sysctl KERN_PROC_ALL` +
-  `proc_pidinfo`) and computes CPU percent from deltas between ticks.
-  `SamplerService` (actor) owns all mutable sampling state — and owns
-  the clock: tick timestamps are taken inside the actor, next to the
-  sweep. Never pass a caller-captured timestamp in; a timestamp captured
-  before an actor hop goes stale under contention, and dividing a
-  sweep's CPU accrual by a near-zero wall time once inflated CPU
-  percentages a thousandfold (`SamplerBurstTests` guards this).
-- `Sampling/` also reads the GPU (`GPUSampler`) and drives
-  (`VolumeSampler`, `DriveHealthSampler`). Each has a pure half that
-  fixtures test: `GPUStatsParser`, `GPUDelta`, `VolumeClassifier`,
-  `DiskActivityDelta`. `SamplerService` keeps the previous counters and
-  computes the deltas with the same clock as the CPU delta.
+- `Sampling/` reads the process table (`sysctl KERN_PROC_ALL`,
+  `proc_pidinfo`, `proc_pidpath`, `proc_name`, and `TaskFootprintBridge.h`
+  using public `task_name_for_pid` + `task_info(TASK_VM_INFO)`) and computes
+  CPU percent from deltas between ticks. `SamplerService` (actor) owns all
+  mutable sampling state — and owns the clock: tick timestamps are taken
+  inside the actor, next to the sweep. Never pass a caller-captured
+  timestamp in; a timestamp captured before an actor hop goes stale under
+  contention, and dividing a sweep's CPU accrual by a near-zero wall time
+  once inflated CPU percentages a thousandfold (`SamplerBurstTests` guards
+  this).
+- `Sampling/` also reads the GPU (`GPUSampler`), drives (`VolumeSampler`,
+  `DriveHealthSampler`), 64-bit network interface counters
+  (`NetworkCountersBridge.h` / `NetworkSampler`), laptop battery/power
+  (`PowerSampler`), and local 7-day SQLite headroom history
+  (`HistoryStore`, `HistoryRecorder`). Each has a pure half that fixtures
+  test: `GPUStatsParser`, `GPUDelta`, `VolumeClassifier`,
+  `DiskActivityDelta`, `NetworkInterfaceClassifier`, `NetworkDelta`,
+  `PowerParser`, `HistoryMinuteAccumulator`. `SamplerService` keeps the
+  previous counters and computes the deltas with the same clock as the CPU
+  delta.
 - `Sampling/TemperatureSampler.swift` reads CPU and GPU temperature
-  from the SMC, Direct build only. `TemperatureSelector` is its pure
-  half, and `SamplerService` paces the read.
+  from the SMC (`Tp`, `Te`, `Tg`, plus M3 `Tf` P-core/GPU keys), Direct
+  build only (`DIRECT_SMC_TEMPERATURE`). `TemperatureSelector` is its pure
+  half, and `SamplerService` paces the read. Both editions also read
+  `ProcessInfo.processInfo.thermalState` (`ThermalStateLevel`).
 - `Grouping/` is pure — no syscalls, no AppKit. `GroupingEngine`
-  resolves each process to an app via parent-pid ancestry, then
-  " Helper" name-stripping, then standalone fallback.
+  resolves each process to an app via parent-pid ancestry, nested `.app`
+  bundle-path containment, `" Helper"` / non-regular child consolidation,
+  and standalone fallback. `CPUAlertTracker` and `ResourceAlertTracker`
+  handle sustained CPU and multi-resource alert state machines.
 - `App/MonitorStore.swift` (`@MainActor @Observable`) bridges sampler
-  to UI: runs the timer, pulls `NSWorkspace` metadata, publishes the
-  top-10 lists. Sampling runs only while the popover is open,
-  `showsMenuBarText` is on (`.hostCPUOnly`), or `cpuAlertsEnabled` is on
-  (`.processesAndHost`); Swift property observers don't fire in
-  `init`, so launch-time behavior that depends on a stored preference
-  must be triggered explicitly there.
+  to UI: runs the timer, pulls `NSWorkspace` metadata (including bundle
+  path and activation policy), publishes the top-10 lists, and coordinates
+  the low-power `HistoryRecorder` (10s normal / 60s Low Power Mode, on by
+  default in the live app, disabled by default in unit tests unless
+  requested). Live polling runs while the popover is open,
+  `menuBarDisplayMode != .iconOnly`, or any alert is enabled (scoped to
+  `.hostCPUOnly`, `.hostMetrics`, `.processesAndHost`, or `.full`); Swift
+  property observers don't fire in `init`, so launch-time behavior that
+  depends on a stored preference must be triggered explicitly there.
+- `App/MenuBarPresentation.swift` formats the adaptive and fixed menu bar
+  readouts (`iconOnly`, `adaptive`, `cpuPercent`, `memoryHeadroom`,
+  `network`, `battery`, `temperature`).
 - `App/SingleInstanceGuard.swift`: every launch broadcasts a takeover
   notice over `DistributedNotificationCenter`; older instances quit, so
   the newest launch always wins. Practical effect: to redeploy a new
   build, just build and `open` it — no pkill or scripted quit needed.
-- `UI/` is the popover, settings (tabbed: General, Help, About), the process
-  glossary, and the menu bar glyph. The popover has two skins (Classic
-  in `PopoverView`, Porcelain in `PorcelainPopoverView` plus its
-  supporting `Porcelain*` files), and a new
-  tab must exist in both. `UI/StatRow.swift` builds the GPU and Drives
-  rows as plain values so both skins draw the same strings.
+- `UI/` is the popover, the dedicated resizable `HistoryView` window
+  (`Headroom History`, opened from the popover footer via
+  `SettingsWindowPresenter`), settings (tabbed: General, Help, About), the
+  process glossary, and the menu bar glyph. The popover has two skins
+  (Classic in `PopoverView`, Porcelain in `PorcelainPopoverView` plus its
+  supporting `Porcelain*` files), showing 5 tabs on desktop Macs (CPU,
+  Memory, GPU, Drives, Network) and 6 on laptops (adding Power); any new
+  tab must exist in both skins. `UI/StatRow.swift` builds the GPU, Drives,
+  Network, and Power rows as plain values so both skins draw the same
+  strings.
 
 ## Hard-won constraints (violating these reintroduces fixed bugs)
 
@@ -110,11 +135,17 @@ logic fixture-testable:
 - **Process names are truncated to 16 characters** (`kinfo_proc.p_comm`,
   `MAXCOMLEN`). `ProcessGlossary` stores and looks up keys in truncated
   form; any name-matching logic must account for this.
-- **Sandbox boundaries** (measured, see SANDBOX_NOTES.md): same-user
-  processes expose CPU ticks and resident size via `proc_pidinfo`;
-  `proc_pid_rusage`/`phys_footprint` is EPERM for non-self; root and
-  other-user processes are invisible. Don't "fix" the memory metric to
-  match Activity Monitor — that decision is documented and settled.
+- **Sandbox boundaries** (measured, see `SANDBOX_NOTES.md`): same-user
+  processes expose CPU ticks (`proc_pidinfo`), executable paths
+  (`proc_pidpath`), 31-byte names (`proc_name`), and physical footprint
+  (`task_name_for_pid` + `task_info(TASK_VM_INFO)` — 948/949 same-user
+  processes inside the shipping App Sandbox, always calling
+  `mach_port_deallocate`). `proc_pid_rusage` remains EPERM for non-self in
+  the sandbox, and root/other-user processes stay invisible. 64-bit network
+  counters (`NET_RT_IFLIST2`) and `IOPowerSources`/`AppleSmartBattery`
+  properties are sandbox-safe (desktop Macs still expose an
+  `AppleSmartBattery` node with `BatteryInstalled = 0`, so gate Power UI on
+  an installed battery).
 - **Branding**: The product name is **System Headroom** (**System Headroom
   Direct** for the Direct build). Porcelain Native is the default warm-surface
   skin (tokens in `.ui-craft/tokens.md` / `UI/PorcelainPalette.swift`), with a
@@ -128,16 +159,15 @@ logic fixture-testable:
   `MonitorStore.canTerminate` and only the unsandboxed Direct build
   (`Scripts/build-direct.sh`) has it. Do not add termination UI to the
   Mac App Store build.
-- **Opening the Settings scene must also activate the app.** The app is
-  `LSUIElement` and `MenuBarExtraWindow` is a non-activating panel, so
-  the app is never frontmost: the panel dismisses on the tap and the
-  Settings window is left ordered behind whatever app the user was
+- **Opening secondary scenes (Settings or History) must also activate the app.**
+  The app is `LSUIElement` and `MenuBarExtraWindow` is a non-activating
+  panel, so the app is never frontmost: the panel dismisses on the tap and
+  any newly opened window is left ordered behind whatever app the user was
   actually in. Measured on macOS 26.6.2 — rank among on-screen normal
   windows: open alone = 1 (buried, never key), open then
-  `NSApp.activate()` = 0 (key). Both call sites go through
-  `SettingsWindowPresenter` (`SettingsWindowPresenterTests` pins the
-  order); `SettingsLink` cannot be used because it exposes no action
-  hook, so the gear buttons use the `openSettings` environment action.
+  `NSApp.activate()` = 0 (key). All Settings and History open sites go
+  through `SettingsWindowPresenter` (`SettingsWindowPresenterTests` pins
+  the order).
 - **Launch must start the updater.** `UpdaterProvider.shared` is a lazy
   static, so nothing constructs Sparkle's controller — which schedules
   background checks from its own init — until something reads it. When
@@ -170,21 +200,22 @@ logic fixture-testable:
   client. Drive health stays behind `DriveHealthCapability`, and only
   the unsandboxed Direct build reads it. Do not add SSD health or drive
   temperature to the Mac App Store build.
-- **CPU and GPU temperature come from three SMC key families.** `Tp`
-  (performance cores), `Te` (efficiency cores), and `Tg` (GPU), measured
-  on an M4 Pro on Dec 20, 2026 (`Evidence/temperature-spike/`). A `Tp`
-  key reads below 10 or exactly 40.0 while its cores sleep, so
-  `TemperatureSelector` drops those values; do not "fix" the 40.0 rule.
-  The reading is the hottest key, which is the higher of each sensor's
-  variants. The private HID sensors hold no CPU or GPU name and cost
-  93 ms a sweep. The SMC read opens a user client, and the sandbox
-  refuses it with `kIOReturnNotPermitted`, so both `SMCBridge.h` and
-  `SMCTemperatureSampler` are compile-gated behind `DIRECT_SMC_TEMPERATURE`
-  (set in `Direct.xcconfig`) as well as runtime-gated behind
-  `TemperatureCapability`, keeping `AppleSMC` out of the App Store binary
-  (pinned by `TemperatureLiveTests.appStoreBuildHasNoSMCCode`). One read
-  is about 25 ms, so `SamplerService` runs it at most once per 4
-  seconds, on full ticks only.
+- **CPU and GPU temperature come from SMC key families (`Tp`, `Te`, `Tg`,
+  plus M3 `Tf` P-core/GPU keys).** Measured on an M4 Pro on Dec 20, 2026
+  (`Evidence/temperature-spike/`). A `Tp` key reads below 10 or exactly
+  40.0 while its cores sleep, so `TemperatureSelector` drops those values;
+  do not "fix" the 40.0 rule. The reading is the hottest key, which is the
+  higher of each sensor's variants. The private HID sensors hold no CPU or
+  GPU name and cost 93 ms a sweep. The SMC read opens a user client, and
+  the sandbox refuses it with `kIOReturnNotPermitted`, so both `SMCBridge.h`
+  and `SMCTemperatureSampler` are compile-gated behind
+  `DIRECT_SMC_TEMPERATURE` (set in `Direct.xcconfig`) as well as
+  runtime-gated behind `TemperatureCapability`, keeping `AppleSMC` out of
+  the App Store binary (pinned by
+  `TemperatureLiveTests.appStoreBuildHasNoSMCCode`). One read is about
+  25 ms, so `SamplerService` runs it at most once per 4 seconds, on full
+  ticks only. Both editions also read macOS's public
+  `ProcessInfo.thermalState`.
 - **Two drive reads are paced, not per-tick.** Finder's free-space
   figure (`volumeAvailableCapacityForImportantUsage`) measured about
   11 ms a call, and SMART opens a user client on the drive.
@@ -193,8 +224,8 @@ logic fixture-testable:
   and 5,000 sweeps in a scratch harness leaked no memory or Mach ports.
 - **The bridging header is `Sampling/BridgingHeader.h`,** set in
   `Shared.xcconfig` and in both test configurations. It includes
-  `PortTableABI.h` (layouts untouched), `NVMeSMARTBridge.h`, and
-  `SMCBridge.h`.
+  `PortTableABI.h` (layouts untouched), `NVMeSMARTBridge.h`,
+  `SMCBridge.h`, `TaskFootprintBridge.h`, and `NetworkCountersBridge.h`.
 
 ## Verifying UI changes on this machine
 

@@ -15,6 +15,7 @@ actor SamplerService {
   private var hardwareBaseline: HardwareBaseline?
   private var lastGPUPercents: [Int32: Double]?
   private var lastDiskActivity: [String: DiskActivity] = [:]
+  private var lastNetworkThroughput: NetworkThroughput?
   private var spaceReadTimestamp: UInt64?
   private var lastSpaceAttemptAvailable: UInt64?
   private var healthReadTimestamp: UInt64?
@@ -34,9 +35,11 @@ actor SamplerService {
   private let spaceReadingReader: @Sendable (String) -> (available: UInt64, important: UInt64)?
   private let temperatureReader: (@Sendable () -> TemperatureReading?)?
   private let temperatureReadIntervalNanoseconds: UInt64
+  private let networkCountersReader: @Sendable () -> [String: NetworkInterfaceCounters]
+  private let powerReader: @Sendable () -> PowerSnapshot?
   private static let availableJumpRefreshBytes: UInt64 = 256_000_000
 
-  /// What the GPU and disk deltas measure from. It is kept apart from
+  /// What the GPU, disk, and network deltas measure from. It is kept apart from
   /// the CPU baseline because its window has two limits the CPU delta
   /// does not enforce. A tick too soon after it must not shrink the
   /// window: one WindowServer frame fills 3 ms. A tick after a pause
@@ -49,6 +52,7 @@ actor SamplerService {
     /// the previous process snapshots are replaced.
     let identitiesByPID: [Int32: String]
     let diskCounters: [String: DiskCounters]
+    let networkCounters: [String: NetworkInterfaceCounters]
   }
 
   private static let log = Logger(subsystem: AppIdentity.logSubsystem, category: "ports")
@@ -67,7 +71,11 @@ actor SamplerService {
     },
     temperatureReader: (@Sendable () -> TemperatureReading?)? =
       SamplerService.liveTemperatureReader(),
-    temperatureReadIntervalNanoseconds: UInt64 = 4 * 1_000_000_000
+    temperatureReadIntervalNanoseconds: UInt64 = 4 * 1_000_000_000,
+    networkCountersReader: @escaping @Sendable () -> [String: NetworkInterfaceCounters] = {
+      NetworkSampler.sampleCounters()
+    },
+    powerReader: @escaping @Sendable () -> PowerSnapshot? = { PowerSampler.sample() }
   ) {
     self.timebase = timebase
     self.logicalCoreCount = logicalCoreCount
@@ -79,6 +87,8 @@ actor SamplerService {
     self.spaceReadingReader = spaceReadingReader
     self.temperatureReader = temperatureReader
     self.temperatureReadIntervalNanoseconds = temperatureReadIntervalNanoseconds
+    self.networkCountersReader = networkCountersReader
+    self.powerReader = powerReader
   }
 
   /// nil in the sandboxed build: the SMART read opens a user client the
@@ -133,7 +143,9 @@ actor SamplerService {
       lastTickWasFull = false
       return MonitorTick(
         processes: [],
-        system: SystemSummary(cpuPercent: hostPercent, memoryUsedBytes: 0, memoryTotalBytes: 0),
+        system: SystemSummary(
+          cpuPercent: hostPercent, memoryUsedBytes: 0, memoryTotalBytes: 0,
+          thermalState: HostSampler.sampleThermalState()),
         processMemoryMetric: processMemoryMetric,
         convention: convention,
         logicalCoreCount: logicalCoreCount,
@@ -144,6 +156,40 @@ actor SamplerService {
         diskActivity: [:],
         driveHealth: [],
         scope: .hostCPUOnly
+      )
+    }
+
+    if scope == .hostMetrics {
+      let hostTicks = HostSampler.sampleCPUTicks()
+      let hostMemory = HostSampler.sampleMemory()
+      let memoryPressure = HostSampler.sampleMemoryPressure()
+      let swap = HostSampler.sampleSwapUsage()
+      let hostPercent = hostTicks.flatMap { current in
+        HostCPUDelta.percent(previous: previousHostTicks, current: current)
+      }
+      previousHostTicks = hostTicks
+      lastTickWasFull = false
+      return MonitorTick(
+        processes: [],
+        system: SystemSummary(
+          cpuPercent: hostPercent,
+          memoryUsedBytes: hostMemory?.usedBytes ?? 0,
+          memoryTotalBytes: hostMemory?.totalBytes ?? 0,
+          memoryPressure: memoryPressure,
+          swapUsedBytes: swap?.usedBytes,
+          thermalState: HostSampler.sampleThermalState()
+        ),
+        processMemoryMetric: processMemoryMetric,
+        convention: convention,
+        logicalCoreCount: logicalCoreCount,
+        sockets: nil,
+        socketFallbackNames: [:],
+        gpu: nil,
+        volumes: [],
+        diskActivity: [:],
+        driveHealth: [],
+        power: powerReader(),
+        scope: .hostMetrics
       )
     }
 
@@ -177,6 +223,9 @@ actor SamplerService {
 
     if scope == .processesAndHost {
       let hostTicks = HostSampler.sampleCPUTicks()
+      let hostMemory = HostSampler.sampleMemory()
+      let memoryPressure = HostSampler.sampleMemoryPressure()
+      let swap = HostSampler.sampleSwapUsage()
       let hostPercent = hostTicks.flatMap { current in
         HostCPUDelta.percent(previous: previousHostTicks, current: current)
       }
@@ -186,7 +235,13 @@ actor SamplerService {
       lastTickWasFull = false
       return MonitorTick(
         processes: measurements,
-        system: SystemSummary(cpuPercent: hostPercent, memoryUsedBytes: 0, memoryTotalBytes: 0),
+        system: SystemSummary(
+          cpuPercent: hostPercent,
+          memoryUsedBytes: hostMemory?.usedBytes ?? 0,
+          memoryTotalBytes: hostMemory?.totalBytes ?? 0,
+          memoryPressure: memoryPressure,
+          swapUsedBytes: swap?.usedBytes,
+          thermalState: HostSampler.sampleThermalState()),
         processMemoryMetric: processMemoryMetric,
         convention: convention,
         logicalCoreCount: logicalCoreCount,
@@ -196,6 +251,7 @@ actor SamplerService {
         volumes: [],
         diskActivity: [:],
         driveHealth: [],
+        power: powerReader(),
         scope: .processesAndHost
       )
     }
@@ -220,12 +276,14 @@ actor SamplerService {
       hardwareBaseline = nil
       lastGPUPercents = nil
       lastDiskActivity = [:]
+      lastNetworkThroughput = nil
     }
     let hardware = sampleHardware(
       now: now,
       startIdentitiesByPID: table.startIdentitiesByPID,
       resumingAfterPause: hardwareResuming)
     refreshTemperatureIfDue(now: now, resumingAfterPause: hardwareResuming)
+    let power = powerReader()
 
     let hostTicks = HostSampler.sampleCPUTicks()
     let hostMemory = HostSampler.sampleMemory()
@@ -247,7 +305,8 @@ actor SamplerService {
         memoryUsedBytes: hostMemory?.usedBytes ?? 0,
         memoryTotalBytes: hostMemory?.totalBytes ?? 0,
         memoryPressure: memoryPressure,
-        swapUsedBytes: swap?.usedBytes
+        swapUsedBytes: swap?.usedBytes,
+        thermalState: HostSampler.sampleThermalState()
       ),
       processMemoryMetric: processMemoryMetric,
       convention: convention,
@@ -259,24 +318,34 @@ actor SamplerService {
       diskActivity: hardware.activity,
       driveHealth: driveHealth,
       temperature: temperature,
+      networkThroughput: hardware.network,
+      power: power,
       scope: .full
     )
   }
 
   private func sampleHardware(
     now: UInt64, startIdentitiesByPID: [Int32: String], resumingAfterPause: Bool
-  ) -> (gpu: GPUSample?, volumes: [VolumeSnapshot], activity: [String: DiskActivity]) {
+  ) -> (
+    gpu: GPUSample?,
+    volumes: [VolumeSnapshot],
+    activity: [String: DiskActivity],
+    network: NetworkThroughput?
+  ) {
     let reading = readGPU()
     let drives = readDrives(now: now, resumingAfterPause: resumingAfterPause)
+    let networkCounters = networkCountersReader()
 
     var percents: [Int32: Double]?
     var activity: [String: DiskActivity] = [:]
+    var networkThroughput: NetworkThroughput?
     let window = hardwareBaseline.map { now > $0.timestamp ? now - $0.timestamp : 0 }
     if let window, window < minimumHardwareWindowNanoseconds {
       // Too soon to measure. Repeat the last figures and leave the
       // baseline where it is, so the window keeps growing.
       percents = lastGPUPercents
       activity = lastDiskActivity
+      networkThroughput = lastNetworkThroughput
     } else {
       if let baseline = hardwareBaseline, let window {
         if let reading, reading.reportsClientUsage, let previous = baseline.gpuTimeByPID {
@@ -295,9 +364,14 @@ actor SamplerService {
             previous: baseline.diskCounters[disk], current: current,
             wallTimeNanoseconds: window)
         }
+        networkThroughput = NetworkDelta.throughput(
+          previous: baseline.networkCounters,
+          current: networkCounters,
+          wallTimeNanoseconds: window)
       }
       lastGPUPercents = percents
       lastDiskActivity = activity
+      lastNetworkThroughput = networkThroughput
       var identities: [Int32: String] = [:]
       for pid in (reading?.gpuTimeNanosecondsByPID ?? [:]).keys {
         identities[pid] = startIdentitiesByPID[pid]
@@ -306,7 +380,8 @@ actor SamplerService {
         timestamp: now,
         gpuTimeByPID: reading?.gpuTimeNanosecondsByPID,
         identitiesByPID: identities,
-        diskCounters: drives.counters)
+        diskCounters: drives.counters,
+        networkCounters: networkCounters)
     }
 
     let gpu = reading.map { reading in
@@ -324,7 +399,7 @@ actor SamplerService {
         processPercents: reading.reportsClientUsage ? percents : nil,
         processNames: reading.clientNamesByPID)
     }
-    return (gpu, drives.volumes, activity)
+    return (gpu, drives.volumes, activity, networkThroughput)
   }
 
   private func readGPU() -> GPUReading? {
