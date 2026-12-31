@@ -1,20 +1,32 @@
 # System Headroom
 
 System Headroom is a native macOS menu bar app that shows your top CPU and
-memory consumers at a glance. Its one real trick: it collapses every
-process that belongs to one app into a single row. Fourteen Chrome
-processes show up as one "Chrome" row, with a process count and a tap
-to expand.
+memory consumers at a glance. Its signature trick: it collapses every
+process and nested helper that belongs to one app into a single row.
+Fourteen Chrome processes show up as one "Chrome" row, with a process count
+and a tap to expand.
 
-A GPU tab ranks apps by GPU time the same way, next to GPU utilization
-and GPU memory. A Drives tab shows each drive's free space and how fast
-it is reading and writing. The Direct build adds SSD wear and drive
-temperature there, plus CPU and GPU temperature on their own tabs.
+A GPU tab ranks apps by GPU time the same way, next to GPU utilization,
+GPU memory, and macOS thermal state. A Drives tab shows each drive's free
+space and live read/write throughput. The Direct build adds SSD wear and
+drive temperature there, plus exact CPU and GPU sensor temperatures.
 
-A Ports tab lists every local listening port grouped the same
-way — one row per app with its ports as badges — so a runaway `node`
-or `python` dev server still squatting on port 3000 is one glance (and,
-in the Direct build, one click) from gone.
+A Network tab shows live aggregate download and upload throughput across
+active physical interfaces above every local listening port grouped by app
+— one row per app with its ports as badges — so a runaway `node` or
+`python` dev server squatting on port 3000 is one glance (and, in the
+Direct build, one click) from gone. On portable Macs, a dedicated Power tab
+surfaces battery charge, live wattage, estimated time remaining, health,
+and cycle count.
+
+Headroom History records lightweight 1-minute host rollups locally in
+SQLite (7-day retention, slowing automatically in Low Power Mode) and opens
+from the popover footer into a dedicated Swift Charts window (`1h`, `6h`,
+`24h`, `7d`) with hover scrubbing and spike markers. Customize the menu bar
+with an Adaptive readout (automatically surfacing whichever resource is
+tightest) and optional notifications for sustained CPU spikes, critical
+memory pressure, low startup drive space, thermal throttling, and (Direct)
+SSD health warnings.
 
 ## Requirements
 
@@ -132,58 +144,56 @@ and [DirectEditionSettingsOptionA.md](Documentation/DirectEditionSettingsOptionA
 
 ## How it's built
 
-- `Sampling/` reads the process table through `sysctl` and
-  `proc_pidinfo`, then computes CPU percent from the delta between two
-  samples. `SamplerService` is the actor that owns that state and its clock
-  (while `MonitorStore` drives the timer loop and scopes hidden background
-  ticks).
-- `Sampling/` also reads the GPU and drives. `GPUSampler` and
-  `VolumeSampler` read IORegistry properties, which the App Sandbox
-  allows. `DriveHealthSampler` reads NVMe SMART data, which needs a user
-  client the sandbox denies, so only the Direct build calls it.
-  `SMCTemperatureSampler` reads CPU and GPU temperature from the SMC
-  under the same rule.
+- `Sampling/` reads the process table through `sysctl`, `proc_pidinfo`,
+  `proc_pidpath`, and `task_name_for_pid` + `task_info(TASK_VM_INFO)`
+  (physical footprint in both editions), then computes CPU percent from the
+  delta between two samples. `SamplerService` is the actor that owns that
+  state and its clock (while `MonitorStore` drives the timer loop and
+  scopes hidden background ticks).
+- `Sampling/` also reads the GPU (`GPUSampler`), drives (`VolumeSampler`),
+  64-bit network counters (`NetworkSampler`), laptop battery/power
+  (`PowerSampler`), and local 7-day SQLite rollups (`HistoryStore`,
+  `HistoryRecorder`) using only public, sandbox-safe APIs.
+  `DriveHealthSampler` reads NVMe SMART data and `SMCTemperatureSampler`
+  reads CPU and GPU sensor temperatures — both need user clients the
+  sandbox denies, so only the Direct build runs them (and SMC code is
+  compile-gated out of App Store binaries via `DIRECT_SMC_TEMPERATURE`).
 - `Grouping/` is pure. `GroupingEngine` consolidates a flat process
-  list into `AppGroup` rows. It walks the parent pid chain to the
-  nearest app, then falls back to name matching. No syscalls live in
-  this file, so fixtures test it directly.
+  list into `AppGroup` rows via parent-pid ancestry, nested `.app` bundle
+  containment, `" Helper"` / non-regular child matching, and standalone
+  fallback. `CPUAlertTracker` and `ResourceAlertTracker` implement the
+  sustained-CPU and multi-resource alert state machines with zero syscalls.
 - `App/MonitorStore.swift` is the `@Observable` bridge between the
-  sampler and the UI: it ticks, pulls live app metadata from
-  `NSWorkspace`, and republishes the top-10 lists.
+  sampler, `HistoryRecorder`, and the UI: it ticks, pulls live app metadata
+  from `NSWorkspace`, evaluates alerts, and republishes the top-10 lists.
+- `App/MenuBarPresentation.swift` formats adaptive and fixed menu bar
+  readouts.
 - `App/SingleInstanceGuard.swift` keeps one copy running. A new launch
   broadcasts a takeover notice and any older instance quits, so the
   newest build always wins.
-- `UI/` is the SwiftUI popover: a five-tab header (CPU, Memory, GPU,
-  Drives, Ports),
-  the list, and a footer. A built-in glossary gives system daemons like
+- `UI/` is the SwiftUI popover (5 tabs on desktop Macs: CPU, Memory, GPU,
+  Drives, Network; 6 on laptops with Power), the dedicated resizable
+  `HistoryView` charts window, and the tabbed Settings window (General,
+  Help, About). A built-in glossary gives system daemons like
   `corespotlightd` a friendly name, the technical name as a subtitle,
   and a one-line explanation on hover. Porcelain Native is the default
   appearance, emphasizing headroom, app identity, and warm amber signal
   details without changing measurements. A compact classic appearance
-  remains available in Settings, alongside General controls, task-oriented
-  Help, and an About tab with version and links.
+  remains available in Settings.
 - `Design/` holds the scripts that generate the app icon and the menu
   bar glyph. Edit the script and re-run it instead of touching the
   images.
 
-## Why memory differs by build flavor
+## Memory accounting across editions
 
-Activity Monitor's Memory column is physical footprint. App Sandbox
-blocks reading any other process's physical footprint, even processes
-owned by the same user; only a process's own footprint is readable.
-CPU and resident size stay readable for same-user processes.
-
-The App Store edition therefore shows resident size and visibly marks each
-memory value `RSS`. RSS can be higher than Activity Monitor after grouping
-many helper processes, because shared pages can be counted in each process,
-or dramatically lower for GPU-backed workloads whose allocations are charged
-to physical footprint. The Help screen and row tooltips explain the boundary.
-
-The unsandboxed Direct edition reads physical footprint and uses the same
-per-process memory accounting as Activity Monitor. It never silently falls
-back to RSS if a footprint read fails. The full sandbox investigation and the
-options considered live in
-[SANDBOX_NOTES.md](SANDBOX_NOTES.md).
+Both the Mac App Store and Direct editions now report **physical footprint**
+matching Activity Monitor's Memory column. The Direct edition reads
+`proc_pid_rusage` (`ri_phys_footprint`), while the sandboxed Mac App Store
+edition reads `task_info(TASK_VM_INFO)` (`phys_footprint`) via public
+`task_name_for_pid` (validated across 948/949 same-user processes inside
+the shipping App Sandbox in [SANDBOX_NOTES.md](SANDBOX_NOTES.md)). If a
+system or restricted process denies footprint inspection, resident size is
+used only as a narrow fallback.
 
 ## Status
 

@@ -30,7 +30,7 @@ struct SettingsView: View {
         .tabItem { Label("About", systemImage: "info.circle") }
         .tag(SettingsTab.about)
     }
-    .frame(width: 440)
+    .frame(width: 480)
   }
 
   private var general: some View {
@@ -70,8 +70,8 @@ struct SettingsView: View {
         )
       }
 
-      Section("Alerts") {
-        Toggle("Notify me about sustained CPU use", isOn: $store.cpuAlertsEnabled)
+      Section {
+        Toggle("Sustained CPU use", isOn: $store.cpuAlertsEnabled)
 
         if store.anyAlertEnabled, store.notificationsDenied {
           Label(
@@ -105,58 +105,57 @@ struct SettingsView: View {
         }
 
         if !store.mutedCPUAlertKeys.isEmpty {
-          HStack {
-            Text("Muted CPU alert apps: \(store.mutedCPUAlertKeys.count)")
-              .font(.caption)
-              .foregroundStyle(.secondary)
-            Spacer()
-            Button("Reset") {
-              store.clearMutedCPUAlerts()
+          LabeledContent("Muted CPU alert apps") {
+            HStack(spacing: 8) {
+              Text("\(store.mutedCPUAlertKeys.count)")
+                .foregroundStyle(.secondary)
+                .monospacedDigit()
+              Button("Reset") {
+                store.clearMutedCPUAlerts()
+              }
+              .controlSize(.small)
             }
-            .controlSize(.small)
           }
         }
-
+      } header: {
+        Text("Alerts")
+      } footer: {
         Text(
           "CPU thresholds measure one core, the way Activity Monitor counts. Enabled alerts keep lightweight monitoring running while the popover is closed."
         )
-        .font(.caption)
-        .foregroundStyle(.secondary)
-        .fixedSize(horizontal: false, vertical: true)
       }
 
-      Section("History") {
+      Section {
         Toggle("Record headroom history locally", isOn: $store.historyRecordingEnabled)
 
-        HStack {
-          Text(
-            "Samples host telemetry every 10s (60s in Low Power Mode) and stores 1-minute rollups locally for 7 days."
-          )
-          .font(.caption)
-          .foregroundStyle(.secondary)
-          .fixedSize(horizontal: false, vertical: true)
-          Spacer(minLength: 8)
+        LabeledContent("Saved history") {
           Button("Clear History…") {
             showingClearHistoryConfirmation = true
           }
           .controlSize(.small)
         }
+      } header: {
+        Text("History")
+      } footer: {
+        Text(
+          "Samples host telemetry every 10s (60s in Low Power Mode) and keeps 1-minute rollups locally for 7 days."
+        )
       }
 
-      Section("Appearance") {
+      Section {
         Picker("Popover appearance", selection: $store.usesPorcelainAppearance) {
           Text("Porcelain Native").tag(true)
           Text("Classic compact").tag(false)
         }
         .help("Choose the visual style used by the menu bar popover.")
-
+      } header: {
+        Text("Appearance")
+      } footer: {
         Text("Porcelain Native is the default, with warmer surfaces and a clearer headroom view.")
-          .font(.caption)
-          .foregroundStyle(.secondary)
-          .fixedSize(horizontal: false, vertical: true)
       }
     }
-    .padding(20)
+    .formStyle(.grouped)
+    .frame(height: 560)
     .onAppear {
       store.refreshLaunchAtLoginStatus()
     }

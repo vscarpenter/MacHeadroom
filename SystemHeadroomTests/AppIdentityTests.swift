@@ -29,8 +29,8 @@ struct AppIdentityTests {
       Bundle.main.object(forInfoDictionaryKey: "NSHumanReadableCopyright") as? String)
 
     #expect(Bundle.main.bundleIdentifier == "com.vinnycarpenter.MacHeadroom")
-    #expect(short == "1.7.0")
-    #expect(build == "21")
+    #expect(short == "2.0.0")
+    #expect(build == "22")
     #expect(copyright == "Copyright © 2026 Vinny Carpenter")
   }
 

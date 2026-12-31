@@ -7,10 +7,11 @@ bucket names, or CloudFront distribution IDs here.
 
 ## Open follow-ups (macOS required)
 
-- **Refresh `App-Store-Screenshots/`** — recapture all 4 marketing screenshots
-  against the current 5-tab UI (CPU, Memory, GPU, Drives, Ports), showing the
-  memory pressure badge, `RSS` qualification on App Store memory values, real
-  app icons, and an uncropped expanded multi-process row.
+- **Refresh `App-Store-Screenshots/`** — recapture marketing screenshots
+  against the 2.0.0 UI (CPU, Memory, GPU, Drives, Network, laptop Power,
+  and the Headroom History window), showing physical-footprint memory, the
+  memory pressure badge, adaptive menu bar readout, real app icons, and an
+  uncropped expanded multi-process row.
 - **Verify Tracks 2–5 on macOS / CI** — run `xcodebuild test`, the App Store
   `Release` build, and `Scripts/fetch-sparkle.sh && Scripts/build-direct.sh --ad-hoc`,
   plus spot-check `rusage_info_v2` CPU readings in a live Direct build and
@@ -22,52 +23,61 @@ bucket names, or CloudFront distribution IDs here.
 
 ## Resuming from here (December 30, 2026)
 
-Direct 1.7.0 (21) is published from `65d85f5`. Mac App Store 1.7.0 (21)
-has been archived and uploaded to App Store Connect with the SMC
-temperature code compile-gated out of App Store binaries.
+System Headroom **2.0.0 (22)** is implemented and verified on branch
+`feature/v2.0.0` (built on top of PR #23 `chore/appstore-1.7.0-smc-gate`).
+Direct 1.7.0 (21) is live on macheadroom.com and Mac App Store 1.7.0 (21)
+was uploaded to App Store Connect.
 
-Done:
+Done for 2.0.0 (22):
 
-- Compile-gated `SMCBridge.h` and `SMCTemperatureSampler` behind
-  `DIRECT_SMC_TEMPERATURE` (set in `Configuration/Direct.xcconfig`,
-  separate from `DIRECT_EDITION` so unsandboxed tests can opt in without
-  Sparkle).
-- Verified the universal (`arm64` + `x86_64`) App Store archive and
-  Release binary carry zero `Sparkle`, `AppleSMC`,
-  `SMCTemperatureSampler`, `HeadroomSMCOpen`, `IOServiceOpen`, or
-  `IOConnectCallStructMethod` strings or undefined symbols; verified the
-  Direct `--ad-hoc` build still includes them and all 88 script tests
-  pass.
-- Pinned the App Store binary-absence check in
-  `TemperatureLiveTests.appStoreBuildHasNoSMCCode` and
-  `.github/workflows/xcode-build-and-test.yml`.
-- Archived and uploaded Mac App Store **1.7.0 (21)**
-  (`com.vinnycarpenter.MacHeadroom`) to App Store Connect; SPI analysis
-  and upload succeeded (`build/appstore/1.7.0-21/` holds `archive.log`,
-  `exportOptions.plist`, `upload.log`, `whats-new.txt`, and
-  `System Headroom.xcarchive`).
-- Drafted Mac App Store 1.7.0 release notes in
-  `build/appstore/1.7.0-21/whats-new.txt` covering all App Store changes
-  since 1.6.0 (18).
+- **Phase 0 (Sandbox & Hardware Verification):** Validated
+  `task_name_for_pid` + `task_info(TASK_VM_INFO)` physical footprint
+  (948/949 same-user processes), `proc_pidpath` + 31-byte `proc_name`,
+  64-bit `NET_RT_IFLIST2` network counters, `IOPowerSources` /
+  `AppleSmartBattery` (including the desktop `BatteryInstalled = 0` guard),
+  and ~39 µs/sample local SQLite WAL history overhead inside the shipping
+  App Sandbox (`SANDBOX_NOTES.md`, `Evidence/v2-power-network-spike/`).
+- **Phase 1 (Accuracy & Thermal Parity):** Both App Store and Direct now
+  report physical footprint (`TaskFootprintBridge.h`); nested `.app` / XPC
+  helpers consolidate under their parent app in `GroupingEngine`; public
+  macOS `ProcessInfo.thermalState` surfaces on GPU and CPU views across
+  both editions; M3 `Tf` P-core/GPU keys added to `TemperatureSampler`.
+- **Phase 2 (Network & Laptop Power):** Upgraded Ports → **Network** with
+  live 64-bit Up/Down throughput above Listening Ports (`NetworkSampler`,
+  `NetworkCountersBridge.h`), and added a laptop-only **Power** tab
+  (`PowerSampler`) hidden on desktop Macs across both Porcelain and Classic
+  skins.
+- **Phase 3 (Adaptive Menu Bar & Multi-Resource Alerts):** Added
+  `MenuBarPresentation` (`Icon only`, `Adaptive`, `CPU %`, `Memory headroom`,
+  `Network`, `Battery`, `Temperature`) and `ResourceAlertTracker` (Critical
+  memory pressure, Low startup drive space < 20 GB, Thermal throttling,
+  Direct NVMe SMART warnings), plus per-app Mute CPU Alerts via row context
+  menu and Settings reset.
+- **Phase 4 (Headroom History & Spike Replay):** Added local zero-dependency
+  SQLite WAL `HistoryStore`, low-power `HistoryRecorder` (10s normal / 60s
+  Low Power Mode, on by default, 7-day retention), and a dedicated
+  resizable Swift Charts `HistoryView` window (`1h`/`6h`/`24h`/`7d`, hover
+  scrubbing, spike culprit markers) opened from the popover footer.
+- **Phase 5 (2.0.0 Polish & Dual-Edition Verification):** Added
+  `NSPrivacyAccessedAPICategorySystemBootTime` (`35F9.1`) to
+  `PrivacyInfo.xcprivacy`, updated `CLAUDE.md` and `README.md`, bumped to
+  `2.0.0 (22)`, and verified the full sandboxed test suite, unsandboxed
+  live tests, universal App Store Release build (zero Sparkle / AppleSMC
+  symbols), universal Direct `--ad-hoc` build, and Python/Swift script
+  tests.
 
 Next:
 
-- In App Store Connect, attach build `21` to version `1.7.0` once
-  processing finishes, paste `build/appstore/1.7.0-21/whats-new.txt`,
-  and submit for App Review.
-- Push the local commits on `main` (or open a PR if preferred).
-- Open the popover in an installed Direct 1.7.0 and confirm CPU and GPU
-  temperatures appear (unified log should show a `hardware` line
-  starting `"SMC lists"`), plus Vinny's Direct install/update checks
-  from the runbook if not yet completed.
+- Push `feature/v2.0.0` and open a PR (or merge after review).
+- Cut Direct **2.0.0 (22)** (`./Scripts/direct-release prepare` / `publish`)
+  and archive/upload Mac App Store **2.0.0 (22)** to App Store Connect when
+  ready (after 1.7.0 finishes review or superseding build 21).
+- Spot-check the live UI on a MacBook (verify the 6-tab laptop Power tab
+  and History charts window) and refresh `App-Store-Screenshots/` for 2.0.0.
 
 Blockers: none. Things to know.
 
-- The next release (Direct or App Store) needs build 22 or higher.
-- The local ad-hoc `xcodebuild test` run passed 321 of 323 tests
-  (including all 5 Temperature suites); the 2 `PortsSamplerLiveTests`
-  netstat-oracle cases returned empty from `/usr/sbin/netstat` under
-  local ad-hoc signing while the parser read 45 listeners.
+- Next release after 2.0.0 (22) needs build 23 or higher.
 - The untracked `input/` folder trips `direct-release`'s clean-tree
   check (`--allow-dirty` needed while it remains).
 - The shell exports `AWS_PROFILE=default`; Direct publishes used
@@ -77,8 +87,5 @@ Blockers: none. Things to know.
 
 Assumptions:
 
-- Keeping Mac App Store at `1.7.0 (21)` aligns both editions on the same
-  version/build since App Store Connect had not previously received
-  build `21` (last local archive was `1.6.0 (18)`).
 - A shell outside `Aqua` can never sign with a keychain identity.
   `launchctl managername` reports `Aqua` in the desktop session.
