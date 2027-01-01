@@ -123,10 +123,10 @@ logic fixture-testable:
   `Esc`), and `WindowCoordinator` (Settings/About & History `NSWindow`s).
   `SystemHeadroomApp` skips creating `StatusBarController` when
   `XCTestConfigurationFilePath` is set so hosted unit tests stay isolated.
-- `App/GlobalHotkeyManager.swift` registers an optional user-selected
-  global toggle shortcut (`GlobalHotkeyPreset`, off by default) via public
-  Carbon `RegisterEventHotKey` (zero Accessibility permissions, App
-  Sandbox–safe).
+- `App/GlobalHotkeyManager.swift` registers the global toggle shortcut
+  (`GlobalHotkeyPreset`, defaults to `⌃⌥H` and can be customized or turned
+  off in Settings) via public Carbon `RegisterEventHotKey` (zero
+  Accessibility permissions, App Sandbox–safe).
 - `App/SnapshotFormatter.swift` holds pure `PopoverFilter` row filtering,
   Markdown system snapshot & About diagnostics formatting, and
   `SystemUtilities` (pasteboard copy + Activity Monitor handoff).

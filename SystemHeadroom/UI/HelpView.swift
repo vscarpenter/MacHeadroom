@@ -105,7 +105,7 @@ struct HelpView: View {
           )
           HelpFact(
             title: "Keyboard shortcuts & quick filter",
-            detail: "Press 1–6 to switch tabs, ⌘F to filter apps, PIDs, or listening ports, ⌘P to pin, ⌘R to refresh, ⌘H for History, ⌘, for Settings, and Esc to clear the filter or close."
+            detail: "Press ⌃⌥H from any app to toggle System Headroom (customizable or removable in General). Inside the popover, press 1–6 to switch tabs, ⌘F to filter apps, PIDs, or listening ports, ⌘P to pin, ⌘R to refresh, ⌘H for History, ⌘, for Settings, and Esc to clear the filter or close."
           )
           HelpFact(
             title: "Copy snapshots & export CSV",

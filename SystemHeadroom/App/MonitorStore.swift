@@ -234,8 +234,9 @@ final class MonitorStore {
     }
   }
 
-  /// Optional global shortcut (Carbon `RegisterEventHotKey`, sandbox-safe) to
-  /// toggle the System Headroom panel from any app. Off by default.
+  /// Global shortcut (Carbon `RegisterEventHotKey`, sandbox-safe) to toggle
+  /// the System Headroom panel from any app. Defaults to `⌃⌥H`; can be
+  /// changed or disabled in Settings.
   var globalHotkeyPreset: GlobalHotkeyPreset {
     didSet {
       defaults.set(globalHotkeyPreset.rawValue, forKey: DefaultsKey.globalHotkeyPreset)
@@ -501,7 +502,7 @@ final class MonitorStore {
     {
       globalHotkeyPreset = parsedHotkey
     } else {
-      globalHotkeyPreset = .off
+      globalHotkeyPreset = .controlOptionH
     }
     // Property observers don't run during init, and querying SMAppService does
     // synchronous XPC, so Settings refreshes login-item status when it opens.

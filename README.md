@@ -175,9 +175,10 @@ and [DirectEditionSettingsOptionA.md](Documentation/DirectEditionSettingsOptionA
   pointer hover tracking, right-click quick menu, pinnable floating
   `NSPanel` & `CompactHUDView` strip, in-popover keyboard shortcuts, and
   cross-app/cross-Space window fronting for Settings, About, and History.
-- `App/GlobalHotkeyManager.swift` handles optional global toggle shortcuts
-  via sandbox-safe Carbon `RegisterEventHotKey` (zero Accessibility
-  permissions required).
+- `App/GlobalHotkeyManager.swift` handles the global toggle shortcut
+  (defaults to `⌃⌥H`; configurable or removable in Settings) via
+  sandbox-safe Carbon `RegisterEventHotKey` (zero Accessibility permissions
+  required).
 - `App/SnapshotFormatter.swift` & `Sampling/HistoryCSVExporter.swift`
   power inline row filtering (`⌘F`), Markdown system snapshots, About
   diagnostics copy, Activity Monitor handoff, and RFC-4180 CSV export.

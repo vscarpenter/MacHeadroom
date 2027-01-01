@@ -257,7 +257,7 @@ struct V21ConvenienceTests {
       alertDelivery: NoOpAlertDelivery()
     )
     #expect(first.showsMenuBarTooltip == true)
-    #expect(first.globalHotkeyPreset == .off)
+    #expect(first.globalHotkeyPreset == .controlOptionH)
 
     first.showsMenuBarTooltip = false
     first.globalHotkeyPreset = .optionCommandH
@@ -269,6 +269,14 @@ struct V21ConvenienceTests {
     )
     #expect(second.showsMenuBarTooltip == false)
     #expect(second.globalHotkeyPreset == .optionCommandH)
+
+    second.globalHotkeyPreset = .off
+    let third = MonitorStore(
+      defaults: defaults,
+      capability: .sandboxed,
+      alertDelivery: NoOpAlertDelivery()
+    )
+    #expect(third.globalHotkeyPreset == .off)
   }
 
   @Test("Pinning keeps sampling alive and unpinning resets Compact HUD")

@@ -6,8 +6,8 @@ import Foundation
 /// Accessibility permissions and works inside the Mac App Store App Sandbox.
 enum GlobalHotkeyPreset: String, CaseIterable, Identifiable, Sendable, Equatable {
   case off
-  case optionCommandH
   case controlOptionH
+  case optionCommandH
   case shiftCommandH
   case optionCommandM
 
