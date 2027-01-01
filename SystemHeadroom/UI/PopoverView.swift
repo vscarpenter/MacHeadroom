@@ -3,6 +3,7 @@ import SwiftUI
 struct PopoverView: View {
   let store: MonitorStore
   @State private var selectedTab: PopoverTab
+  @FocusState private var isFilterFocused: Bool
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
   @Environment(\.openSettings) private var openSettings
   @Environment(\.openWindow) private var openWindow
@@ -15,18 +16,30 @@ struct PopoverView: View {
 
   var body: some View {
     Group {
-      if store.usesPorcelainAppearance {
+      if store.isPinned && store.isCompactHUD {
+        CompactHUDView(store: store)
+      } else if store.usesPorcelainAppearance {
         PorcelainPopoverView(store: store, selectedTab: $selectedTab)
+          .frame(width: 460)
       } else {
         standardPopover
+          .frame(width: 340)
       }
     }
-    .frame(width: store.usesPorcelainAppearance ? 460 : 340)
     .onAppear {
-      store.popoverDidAppear()
+      if !store.managesLifecycleExternally {
+        store.popoverDidAppear()
+      }
     }
     .onDisappear {
-      store.popoverDidDisappear()
+      if !store.managesLifecycleExternally {
+        store.popoverDidDisappear()
+      }
+    }
+    .onChange(of: store.requestedTabSelection) { _, tab in
+      guard let tab, store.visibleTabs.contains(tab) else { return }
+      selectedTab = tab
+      store.requestedTabSelection = nil
     }
   }
 
@@ -90,54 +103,156 @@ struct PopoverView: View {
   }
 
   private var list: some View {
-    ScrollViewReader { proxy in
-      ScrollView {
-        VStack(spacing: 0) {
-          Color.clear
-            .frame(height: 0)
-            .accessibilityHidden(true)
-            .id("scroll-top")
+    VStack(spacing: 0) {
+      if store.shouldShowLaunchAtLoginPrompt {
+        classicLaunchAtLoginBanner
+        Divider()
+      }
 
-          LazyVStack(spacing: 10) {
-            switch selectedTab {
-            case .cpu:
-              rankingRows(.cpu)
-            case .memory:
-              rankingRows(.memory)
-            case .gpu:
-              GPUPaneView(store: store)
-                .animation(reduceMotion ? nil : .default, value: store.topGPUApps)
-            case .drives:
-              DrivesPaneView(store: store)
-            case .network:
-              PortsPaneView(store: store)
-                .animation(reduceMotion ? nil : .default, value: store.portGroups)
-            case .power:
-              PowerPaneView(store: store)
+      if store.isFilterPresented {
+        classicFilterBar
+        Divider()
+      }
+
+      ScrollViewReader { proxy in
+        ScrollView {
+          VStack(spacing: 0) {
+            Color.clear
+              .frame(height: 0)
+              .accessibilityHidden(true)
+              .id("scroll-top")
+
+            LazyVStack(spacing: 10) {
+              switch selectedTab {
+              case .cpu:
+                rankingRows(.cpu)
+              case .memory:
+                rankingRows(.memory)
+              case .gpu:
+                GPUPaneView(store: store, filterQuery: store.filterQuery)
+                  .animation(reduceMotion ? nil : .default, value: store.topGPUApps)
+              case .drives:
+                DrivesPaneView(store: store)
+              case .network:
+                PortsPaneView(store: store, filterQuery: store.filterQuery)
+                  .animation(reduceMotion ? nil : .default, value: store.portGroups)
+              case .power:
+                PowerPaneView(store: store)
+              }
             }
+            .padding(12)
           }
-          .padding(12)
+        }
+        .onChange(of: selectedTab) { _, _ in
+          proxy.scrollTo("scroll-top", anchor: .top)
         }
       }
-      .onChange(of: selectedTab) { _, _ in
-        proxy.scrollTo("scroll-top", anchor: .top)
-      }
     }
-    // A fixed height, not maxHeight: the MenuBarExtra window sizes itself
-    // once, at open, before the first sample lands. The ideal height must
-    // not depend on list content or the rows arrive into zero space.
+    // A fixed height, not maxHeight: the popover window sizes itself once at
+    // open, and toggling the inline filter bar must never shift popover height.
     .frame(height: 360)
+    .onChange(of: store.isFilterPresented) { _, presented in
+      isFilterFocused = presented
+    }
+  }
+
+  private var classicLaunchAtLoginBanner: some View {
+    HStack(spacing: 8) {
+      Image(systemName: "menubar.rectangle")
+        .font(.caption)
+        .foregroundStyle(Color.accentColor)
+        .accessibilityHidden(true)
+
+      Text("Launch at login?")
+        .font(.caption.weight(.medium))
+        .lineLimit(1)
+
+      Spacer(minLength: 4)
+
+      Button("Not now") {
+        withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.15)) {
+          store.dismissLaunchAtLoginPrompt()
+        }
+      }
+      .buttonStyle(.plain)
+      .font(.caption)
+      .foregroundStyle(.secondary)
+
+      Button("Enable") {
+        withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.15)) {
+          store.enableLaunchAtLoginFromPrompt()
+        }
+      }
+      .buttonStyle(.borderedProminent)
+      .controlSize(.small)
+    }
+    .padding(.horizontal, 12)
+    .padding(.vertical, 7)
+  }
+
+  private var classicFilterBar: some View {
+    HStack(spacing: 6) {
+      Image(systemName: "magnifyingglass")
+        .font(.caption)
+        .foregroundStyle(.secondary)
+        .accessibilityHidden(true)
+
+      TextField(
+        "Filter apps, PIDs, or ports…",
+        text: Binding(
+          get: { store.filterQuery },
+          set: { store.filterQuery = $0 }
+        )
+      )
+      .textFieldStyle(.plain)
+      .font(.caption)
+      .focused($isFilterFocused)
+      .onAppear {
+        isFilterFocused = true
+      }
+
+      if !store.filterQuery.isEmpty {
+        Button {
+          store.filterQuery = ""
+        } label: {
+          Image(systemName: "xmark.circle.fill")
+            .font(.caption)
+            .foregroundStyle(.secondary)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Clear filter text")
+      }
+
+      Button("Done") {
+        store.clearFilter()
+      }
+      .buttonStyle(.plain)
+      .font(.caption)
+      .foregroundStyle(Color.accentColor)
+    }
+    .padding(.horizontal, 12)
+    .padding(.vertical, 6)
   }
 
   @ViewBuilder
   private func rankingRows(_ metric: MetricKind) -> some View {
-    let groups = metric == .cpu ? store.topCPUGroups : store.topMemoryGroups
-    let maxValue = groups.first.flatMap { metric.value(of: $0) } ?? 0
+    let rawGroups = metric == .cpu ? store.topCPUGroups : store.topMemoryGroups
+    let groups = PopoverFilter.filterGroups(rawGroups, query: store.filterQuery)
+    let maxValue = rawGroups.first.flatMap { metric.value(of: $0) } ?? 0
     Group {
-      if groups.isEmpty {
+      if rawGroups.isEmpty {
         Text("No data yet")
           .foregroundStyle(.secondary)
           .padding(.vertical, 20)
+      } else if groups.isEmpty {
+        VStack(spacing: 6) {
+          Text("No matches for “\(PopoverFilter.normalizedQuery(store.filterQuery))”")
+            .foregroundStyle(.secondary)
+          Button("Clear Filter") { store.clearFilter() }
+            .buttonStyle(.link)
+            .font(.caption)
+        }
+        .padding(.vertical, 20)
       } else {
         ForEach(metric.rankingRows(for: groups)) { row in
           GroupRowView(group: row.group, metric: metric, maxValue: maxValue, store: store)
@@ -148,7 +263,7 @@ struct PopoverView: View {
   }
 
   private var footer: some View {
-    HStack {
+    HStack(spacing: 10) {
       TimelineView(.periodic(from: .distantPast, by: 1)) { context in
         Text(ValueFormatting.updatedAgo(since: store.lastUpdated, now: context.date))
           .font(.caption)
@@ -159,12 +274,45 @@ struct PopoverView: View {
       Spacer()
 
       Button {
-        SettingsWindowPresenter.present(open: { openWindow(id: HistoryWindowID.main) })
+        store.toggleFilter()
+      } label: {
+        Image(systemName: "magnifyingglass")
+      }
+      .buttonStyle(.plain)
+      .foregroundStyle(
+        (store.isFilterPresented || !store.filterQuery.isEmpty) ? Color.accentColor : .primary
+      )
+      .help("Filter apps and ports (⌘F)")
+      .accessibilityLabel("Filter apps and ports")
+
+      Button {
+        store.togglePin()
+      } label: {
+        Image(systemName: store.isPinned ? "pin.fill" : "pin")
+      }
+      .buttonStyle(.plain)
+      .foregroundStyle(store.isPinned ? Color.accentColor : .primary)
+      .help(store.isPinned ? "Unpin window (⌘P)" : "Pin window on top (⌘P)")
+      .accessibilityLabel(store.isPinned ? "Unpin window" : "Pin window on top")
+
+      if store.isPinned {
+        Button {
+          store.isCompactHUD = true
+        } label: {
+          Image(systemName: "rectangle.compress.vertical")
+        }
+        .buttonStyle(.plain)
+        .help("Collapse to Compact HUD strip")
+        .accessibilityLabel("Collapse to Compact HUD strip")
+      }
+
+      Button {
+        store.openHistory(fallback: { openWindow(id: HistoryWindowID.main) })
       } label: {
         Image(systemName: "chart.xyaxis.line")
       }
       .buttonStyle(.plain)
-      .help("Headroom History")
+      .help("Headroom History (⌘H)")
       .accessibilityLabel("Headroom History")
 
       Button {
@@ -175,23 +323,51 @@ struct PopoverView: View {
       .buttonStyle(.plain)
       .disabled(store.isRefreshing)
       .opacity(store.isRefreshing ? 0.5 : 1)
+      .help("Refresh (⌘R)")
       .accessibilityLabel("Refresh")
 
-      Button {
-        SettingsWindowPresenter.present(open: { openSettings() })
-      } label: {
-        Image(systemName: "gearshape")
-      }
-      .buttonStyle(.plain)
-      .accessibilityLabel("Settings")
+      Menu {
+        Button {
+          store.copySystemSnapshot(locale: locale)
+        } label: {
+          Label("Copy System Snapshot", systemImage: "doc.on.doc")
+        }
 
-      Button {
-        NSApp.terminate(nil)
+        Button {
+          SystemUtilities.openActivityMonitor()
+        } label: {
+          Label("Open Activity Monitor", systemImage: "waveform.path.ecg")
+        }
+
+        Divider()
+
+        Button {
+          store.openSettings(tab: .general, fallback: { openSettings() })
+        } label: {
+          Label("Settings…", systemImage: "gearshape")
+        }
+
+        Button {
+          store.openSettings(tab: .about, fallback: { openSettings() })
+        } label: {
+          Label("About \(AppIdentity.displayName)", systemImage: "info.circle")
+        }
+
+        Divider()
+
+        Button {
+          NSApp.terminate(nil)
+        } label: {
+          Label("Quit System Headroom", systemImage: "power")
+        }
       } label: {
-        Image(systemName: "power")
+        Image(systemName: "ellipsis.circle")
       }
-      .buttonStyle(.plain)
-      .accessibilityLabel("Quit System Headroom")
+      .menuStyle(.borderlessButton)
+      .menuIndicator(.hidden)
+      .fixedSize()
+      .help("More")
+      .accessibilityLabel("More options")
     }
     .padding(12)
   }

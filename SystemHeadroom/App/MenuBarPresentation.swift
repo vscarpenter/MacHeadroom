@@ -139,4 +139,71 @@ enum MenuBarPresentation {
       return "\(displayName), \(text)"
     }
   }
+
+  /// Concise 2–3 line Apple HIG tooltip for `NSStatusBarButton.toolTip`.
+  /// Stays informative even when the menu bar readout is set to Icon only.
+  static func tooltip(
+    displayName: String = AppIdentity.displayName,
+    summary: SystemSummary,
+    network: NetworkThroughput?,
+    power: PowerSnapshot?,
+    temperature: TemperatureReading?,
+    locale: Locale = .current
+  ) -> String {
+    let hasAnyReading =
+      summary.cpuPercent != nil
+      || summary.memoryTotalBytes > 0
+      || network != nil
+      || power != nil
+      || temperature != nil
+    guard hasAnyReading else {
+      return "\(displayName)\nClick to inspect system headroom"
+    }
+
+    var lines: [String] = []
+    if summary.thermalState >= .serious {
+      lines.append("\(displayName) · \(summary.thermalState.displayName) Thermal")
+    } else {
+      lines.append(displayName)
+    }
+
+    var primarySegments: [String] = []
+    if let cpu = summary.cpuPercent, cpu.isFinite {
+      primarySegments.append("CPU \(Int(max(0, cpu).rounded()))%")
+    }
+    if let memHeadroom = ValueFormatting.headroomPercent(
+      used: Double(summary.memoryUsedBytes),
+      capacity: Double(summary.memoryTotalBytes))
+    {
+      if let pressure = summary.memoryPressure {
+        primarySegments.append("Mem \(memHeadroom)% free (\(pressure.displayName))")
+      } else {
+        primarySegments.append("Mem \(memHeadroom)% free")
+      }
+    }
+    if !primarySegments.isEmpty {
+      lines.append(primarySegments.joined(separator: " · "))
+    }
+
+    var secondarySegments: [String] = []
+    if let network {
+      secondarySegments.append(
+        "Net ↓\(ValueFormatting.networkRate(network.downloadBytesPerSecond)) ↑\(ValueFormatting.networkRate(network.uploadBytesPerSecond))"
+      )
+    }
+    if let power {
+      let stateTag = power.state == .charging ? " ⚡" : ""
+      secondarySegments.append("Bat \(power.chargePercent)%\(stateTag)")
+    }
+    if let temp = TemperaturePresentation.label(celsius: temperature?.cpuCelsius, locale: locale) {
+      secondarySegments.append("CPU \(temp)")
+    } else if summary.thermalState == .fair {
+      secondarySegments.append("Thermal Fair")
+    }
+    if !secondarySegments.isEmpty {
+      lines.append(secondarySegments.joined(separator: " · "))
+    }
+
+    return lines.joined(separator: "\n")
+  }
 }

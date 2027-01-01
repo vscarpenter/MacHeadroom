@@ -7,7 +7,6 @@ struct SettingsView: View {
   private let intervalOptions: [TimeInterval] = [2, 5, 10, 30]
   private let thresholdOptions = [50, 75, 90]
   private let sustainOptions = [30, 60, 120, 300]
-  @State private var selectedTab: SettingsTab = .general
   @State private var showingClearHistoryConfirmation = false
 
   init(
@@ -19,7 +18,7 @@ struct SettingsView: View {
   }
 
   var body: some View {
-    TabView(selection: $selectedTab) {
+    TabView(selection: $store.requestedSettingsTab) {
       general
         .tabItem { Label("General", systemImage: "gearshape") }
         .tag(SettingsTab.general)
@@ -58,6 +57,14 @@ struct SettingsView: View {
               canReadTemperature: store.canReadTemperature)
           ) { mode in
             Text(mode.title).tag(mode)
+          }
+        }
+
+        Toggle("Show live menu bar hover tooltip", isOn: $store.showsMenuBarTooltip)
+
+        Picker("Global toggle shortcut", selection: $store.globalHotkeyPreset) {
+          ForEach(GlobalHotkeyPreset.allCases) { preset in
+            Text(preset.title).tag(preset)
           }
         }
 
@@ -177,7 +184,7 @@ struct SettingsView: View {
   }
 }
 
-private enum SettingsTab: Hashable {
+enum SettingsTab: Hashable, Sendable {
   case general
   case help
   case about

@@ -4,12 +4,15 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## What this is
 
-System Headroom is a native macOS menu bar app (SwiftUI `MenuBarExtra`,
-macOS 14+, Swift 6 strict concurrency) that shows top-10 CPU, memory, and
-GPU consumers, collapsing every process and nested helper that belongs to
-one app into a single row, plus drive headroom, live network throughput &
-listening ports, laptop battery/power telemetry, adaptive menu bar readouts,
-multi-resource alerts, and a local SQLite Headroom History & Charts window.
+System Headroom is a native macOS menu bar app (AppKit `NSStatusItem` +
+pinnable floating `NSPanel` hosting SwiftUI views, macOS 14+, Swift 6
+strict concurrency) that shows top-10 CPU, memory, and GPU consumers,
+collapsing every process and nested helper that belongs to one app into a
+single row, plus drive headroom, live network throughput & listening ports,
+laptop battery/power telemetry, adaptive menu bar readouts with dynamic
+hover tooltips and right-click quick menus, pin-on-top & Compact HUD strip
+modes, optional global toggle hotkey, inline search/filter, multi-resource
+alerts, and a local SQLite Headroom History & Charts window with CSV export.
 It ships in two editions from the same source: a paid, sandboxed Mac App
 Store edition (`com.vinnycarpenter.MacHeadroom`; physical-footprint memory,
 public macOS thermal state, Sparkle-free, no network, no quit UI, no SMART,
@@ -109,7 +112,26 @@ logic fixture-testable:
   depends on a stored preference must be triggered explicitly there.
 - `App/MenuBarPresentation.swift` formats the adaptive and fixed menu bar
   readouts (`iconOnly`, `adaptive`, `cpuPercent`, `memoryHeadroom`,
-  `network`, `battery`, `temperature`).
+  `network`, `battery`, `temperature`) and the dynamic 2–3 line hover
+  tooltip (`tooltip(...)`).
+- `App/StatusBarController.swift` owns the AppKit `NSStatusItem`, pointer
+  hover tracking (`NSTrackingArea` triggering on-demand host-only tooltip
+  refreshes when stale > 4s), right-click quick `NSMenu`, pinnable floating
+  `HeadroomPanel: NSPanel` (`.floating`, `.canJoinAllSpaces`,
+  `.fullScreenAuxiliary`, draggable, plus `CompactHUDView` ticker sizing),
+  in-panel keyboard shortcuts (`1`–`6`, `⌘P`, `⌘R`, `⌘H`, `⌘F`, `⌘,`,
+  `Esc`), and `WindowCoordinator` (Settings/About & History `NSWindow`s).
+  `SystemHeadroomApp` skips creating `StatusBarController` when
+  `XCTestConfigurationFilePath` is set so hosted unit tests stay isolated.
+- `App/GlobalHotkeyManager.swift` registers the global toggle shortcut
+  (`GlobalHotkeyPreset`, defaults to `⌃⌥H` and can be customized or turned
+  off in Settings) via public Carbon `RegisterEventHotKey` (zero
+  Accessibility permissions, App Sandbox–safe).
+- `App/SnapshotFormatter.swift` holds pure `PopoverFilter` row filtering,
+  Markdown system snapshot & About diagnostics formatting, and
+  `SystemUtilities` (pasteboard copy + Activity Monitor handoff).
+- `Sampling/HistoryCSVExporter.swift` serializes `HistoryRollupRow`
+  timelines to RFC-4180 CSV for the History window's Export button.
 - `App/SingleInstanceGuard.swift`: every launch broadcasts a takeover
   notice over `DistributedNotificationCenter`; older instances quit, so
   the newest launch always wins. Practical effect: to redeploy a new
@@ -159,15 +181,26 @@ logic fixture-testable:
   `MonitorStore.canTerminate` and only the unsandboxed Direct build
   (`Scripts/build-direct.sh`) has it. Do not add termination UI to the
   Mac App Store build.
-- **Opening secondary scenes (Settings or History) must also activate the app.**
-  The app is `LSUIElement` and `MenuBarExtraWindow` is a non-activating
-  panel, so the app is never frontmost: the panel dismisses on the tap and
-  any newly opened window is left ordered behind whatever app the user was
-  actually in. Measured on macOS 26.6.2 — rank among on-screen normal
-  windows: open alone = 1 (buried, never key), open then
-  `NSApp.activate()` = 0 (key). All Settings and History open sites go
-  through `SettingsWindowPresenter` (`SettingsWindowPresenterTests` pins
-  the order).
+- **Launch at login obeys Mac App Store consent rules.** In the Mac App
+  Store build (`!DIRECT_EDITION`), `SMAppService.mainApp.register()` is
+  never called automatically at launch: **Launch at login** remains opt-in
+  in Settings → General, and a one-time dismissible opt-in banner appears
+  inside the popover's fixed-height list region until enabled or dismissed.
+  In the Direct build (`DIRECT_EDITION`), `MonitorStore.configureLaunchAtLoginOnStartup()`
+  auto-registers once on first launch (persisting `didAttemptDirectAutoLaunchAtLogin`
+  so manual opt-outs are never overridden) and suppresses the popover banner
+  when already enabled.
+- **Opening secondary windows (Settings, About, History, Force Quit, Sparkle) must force cross-app activation and active-Space placement.**
+  The app is `LSUIElement` and `HeadroomPanel` is a non-activating panel, so
+  cooperative `NSApp.activate()` can be silently ignored during menu or
+  panel dismissal while another regular app is frontmost, leaving About or
+  Settings buried behind Chrome/Xcode or stranded on another Space.
+  `WindowCoordinator` owns AppKit `NSWindow`s for Settings/About and History
+  and raises them via `SettingsWindowPresenter.present(window:)` (adds
+  `.moveToActiveSpace`, deminiaturizes, activates with
+  `ignoringOtherApps: true`, `orderFrontRegardless()`, `makeKeyAndOrderFront`,
+  plus a next-runloop re-raise pass). `SettingsWindowPresenterTests` pins
+  the open-then-activate contract.
 - **Launch must start the updater.** `UpdaterProvider.shared` is a lazy
   static, so nothing constructs Sparkle's controller — which schedules
   background checks from its own init — until something reads it. When

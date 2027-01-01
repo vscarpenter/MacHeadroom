@@ -1,5 +1,7 @@
+import AppKit
 import Charts
 import SwiftUI
+import UniformTypeIdentifiers
 
 enum HistoryWindowID {
   static let main = "headroom-history"
@@ -97,6 +99,15 @@ struct HistoryView: View {
       .pickerStyle(.segmented)
       .labelsHidden()
       .frame(width: 196)
+
+      Button {
+        exportCSV()
+      } label: {
+        Image(systemName: "square.and.arrow.up")
+      }
+      .disabled(rows.isEmpty)
+      .help("Export history as CSV")
+      .accessibilityLabel("Export history as CSV")
 
       Button {
         Task { await reload() }
@@ -364,5 +375,17 @@ struct HistoryView: View {
     isLoading = true
     rows = await store.loadHistory(range: selectedRange)
     isLoading = false
+  }
+
+  private func exportCSV() {
+    guard !rows.isEmpty else { return }
+    let panel = NSSavePanel()
+    panel.allowedContentTypes = [.commaSeparatedText]
+    panel.nameFieldStringValue = HistoryCSVExporter.suggestedFilename(range: selectedRange)
+    panel.canCreateDirectories = true
+    NSApp?.activate(ignoringOtherApps: true)
+    guard panel.runModal() == .OK, let url = panel.url else { return }
+    let csv = HistoryCSVExporter.csv(from: rows)
+    try? csv.write(to: url, atomically: true, encoding: .utf8)
   }
 }

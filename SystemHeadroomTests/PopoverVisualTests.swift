@@ -250,4 +250,79 @@ struct PopoverVisualTests {
     ).fittingSize
     #expect(direct.height > baseline.height)
   }
+
+  @Test("Compact HUD strip and inline filter bar render cleanly")
+  @MainActor
+  func compactHUDAndFilterBarRender() throws {
+    for scheme in [ColorScheme.light, ColorScheme.dark] {
+      let hudStore = PreviewFixtures.makeStore()
+      hudStore.isPinned = true
+      hudStore.isCompactHUD = true
+      let hosting = NSHostingView(
+        rootView: PopoverView(store: hudStore)
+          .environment(\.colorScheme, scheme)
+      )
+      let size = hosting.intrinsicContentSize
+      #expect(size == CGSize(width: 400, height: 46))
+      hosting.frame = CGRect(origin: .zero, size: size)
+      hosting.layoutSubtreeIfNeeded()
+      let bitmap = try #require(hosting.bitmapImageRepForCachingDisplay(in: hosting.bounds))
+      hosting.cacheDisplay(in: hosting.bounds, to: bitmap)
+      let data = try #require(bitmap.representation(using: .png, properties: [:]))
+      #expect(data.count > 2_000)
+      let suffix = scheme == .dark ? "dark" : "light"
+      let url = FileManager.default.temporaryDirectory
+        .appendingPathComponent("SystemHeadroom-CompactHUD-\(suffix).png")
+      try data.write(to: url)
+      print("UI_RENDER compact-hud-\(suffix) \(url.path)")
+    }
+
+    let filterStore = PreviewFixtures.makeStore()
+    filterStore.isPinned = true
+    filterStore.isFilterPresented = true
+    filterStore.filterQuery = "Xcode"
+    let filterHosting = NSHostingView(
+      rootView: PopoverView(store: filterStore, initialTab: .cpu)
+        .environment(\.colorScheme, .light)
+    )
+    let filterSize = filterHosting.intrinsicContentSize
+    #expect(filterSize.width == 460)
+    filterHosting.frame = CGRect(origin: .zero, size: filterSize)
+    filterHosting.layoutSubtreeIfNeeded()
+    let filterBitmap = try #require(
+      filterHosting.bitmapImageRepForCachingDisplay(in: filterHosting.bounds))
+    filterHosting.cacheDisplay(in: filterHosting.bounds, to: filterBitmap)
+    let filterData = try #require(filterBitmap.representation(using: .png, properties: [:]))
+    #expect(filterData.count > 20_000)
+    let filterURL = FileManager.default.temporaryDirectory
+      .appendingPathComponent("SystemHeadroom-Porcelain-pinned-filter-light.png")
+    try filterData.write(to: filterURL)
+    print("UI_RENDER pinned-filter-light \(filterURL.path)")
+
+    for usesPorcelain in [true, false] {
+      let base = PreviewFixtures.makeStore(usesPorcelainAppearance: usesPorcelain)
+      let promptStore = MonitorStore.preview(
+        cpuGroups: base.topCPUGroups,
+        memoryGroups: base.topMemoryGroups,
+        summary: base.systemSummary,
+        usesPorcelainAppearance: usesPorcelain,
+        showsLaunchAtLoginPrompt: true)
+      let hosting = NSHostingView(
+        rootView: PopoverView(store: promptStore, initialTab: .cpu)
+          .environment(\.colorScheme, .light)
+      )
+      let size = hosting.intrinsicContentSize
+      hosting.frame = CGRect(origin: .zero, size: size)
+      hosting.layoutSubtreeIfNeeded()
+      let bitmap = try #require(hosting.bitmapImageRepForCachingDisplay(in: hosting.bounds))
+      hosting.cacheDisplay(in: hosting.bounds, to: bitmap)
+      let data = try #require(bitmap.representation(using: .png, properties: [:]))
+      #expect(data.count > 10_000)
+      let skin = usesPorcelain ? "Porcelain" : "Classic"
+      let url = FileManager.default.temporaryDirectory
+        .appendingPathComponent("SystemHeadroom-\(skin)-login-banner.png")
+      try data.write(to: url)
+      print("UI_RENDER login-banner-\(skin.lowercased()) \(url.path)")
+    }
+  }
 }

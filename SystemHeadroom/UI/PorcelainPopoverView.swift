@@ -10,6 +10,7 @@ struct PorcelainPopoverView: View {
   @Environment(\.locale) private var locale
   @Environment(\.openSettings) private var openSettings
   @Environment(\.openWindow) private var openWindow
+  @FocusState private var isFilterFocused: Bool
   @ScaledMetric(relativeTo: .largeTitle) private var headlineFontSize: CGFloat = 54
   @ScaledMetric(relativeTo: .title) private var headlineUnitFontSize: CGFloat = 30
   @ScaledMetric(relativeTo: .body) private var headerHeight: CGFloat = 222
@@ -192,44 +193,149 @@ struct PorcelainPopoverView: View {
   }
 
   private var list: some View {
-    ScrollViewReader { proxy in
-      ScrollView {
-        VStack(spacing: 0) {
-          Color.clear
-            .frame(height: 0)
-            .accessibilityHidden(true)
-            .id("scroll-top")
+    VStack(spacing: 0) {
+      if store.shouldShowLaunchAtLoginPrompt {
+        launchAtLoginBanner
+        porcelainDivider
+      }
 
-          LazyVStack(spacing: 0) {
-            switch selectedTab {
-            case .cpu: rankingRows(.cpu)
-            case .memory: rankingRows(.memory)
-            case .gpu: gpuRows
-            case .drives: driveRows
-            case .network: networkRows
-            case .power: powerRows
+      if store.isFilterPresented {
+        filterBar
+        porcelainDivider
+      }
+
+      ScrollViewReader { proxy in
+        ScrollView {
+          VStack(spacing: 0) {
+            Color.clear
+              .frame(height: 0)
+              .accessibilityHidden(true)
+              .id("scroll-top")
+
+            LazyVStack(spacing: 0) {
+              switch selectedTab {
+              case .cpu: rankingRows(.cpu)
+              case .memory: rankingRows(.memory)
+              case .gpu: gpuRows
+              case .drives: driveRows
+              case .network: networkRows
+              case .power: powerRows
+              }
             }
+            .padding(.horizontal, PorcelainSpacing.lg)
+            .padding(.vertical, PorcelainSpacing.xs)
           }
-          .padding(.horizontal, PorcelainSpacing.lg)
-          .padding(.vertical, PorcelainSpacing.xs)
+        }
+        .onChange(of: selectedTab) { _, _ in
+          proxy.scrollTo("scroll-top", anchor: .top)
         }
       }
-      .onChange(of: selectedTab) { _, _ in
-        proxy.scrollTo("scroll-top", anchor: .top)
-      }
     }
-    // MenuBarExtra(.window) fixes its size at presentation time. Keep this
-    // independent of list contents so the first live sample cannot collapse it.
+    // Keep the outer list container fixed so the panel height never shifts when
+    // toggling the inline filter bar or waiting for the first sample.
     .frame(height: 468)
+    .onChange(of: store.isFilterPresented) { _, presented in
+      isFilterFocused = presented
+    }
+  }
+
+  private var launchAtLoginBanner: some View {
+    HStack(spacing: 10) {
+      Image(systemName: "menubar.rectangle")
+        .font(.callout)
+        .foregroundStyle(palette.accent)
+        .accessibilityHidden(true)
+
+      VStack(alignment: .leading, spacing: 1) {
+        Text("Launch at login?")
+          .font(.callout.weight(.medium))
+          .lineLimit(1)
+        Text("Start automatically when you sign in.")
+          .font(.caption)
+          .foregroundStyle(palette.textSecondary)
+          .lineLimit(1)
+      }
+
+      Spacer(minLength: 4)
+
+      Button("Not now") {
+        withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.15)) {
+          store.dismissLaunchAtLoginPrompt()
+        }
+      }
+      .buttonStyle(.plain)
+      .font(.caption)
+      .foregroundStyle(palette.textSecondary)
+
+      Button("Enable") {
+        withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.15)) {
+          store.enableLaunchAtLoginFromPrompt()
+        }
+      }
+      .buttonStyle(.borderedProminent)
+      .tint(palette.accent)
+      .controlSize(.small)
+    }
+    .padding(.horizontal, PorcelainSpacing.lg)
+    .padding(.vertical, 10)
+    .background(palette.raisedSurface.opacity(0.75))
+  }
+
+  private var filterBar: some View {
+    HStack(spacing: 8) {
+      Image(systemName: "magnifyingglass")
+        .font(.caption)
+        .foregroundStyle(palette.textSecondary)
+        .accessibilityHidden(true)
+
+      TextField(
+        "Filter apps, PIDs, or ports…",
+        text: Binding(
+          get: { store.filterQuery },
+          set: { store.filterQuery = $0 }
+        )
+      )
+      .textFieldStyle(.plain)
+      .font(.callout)
+      .focused($isFilterFocused)
+      .onAppear {
+        isFilterFocused = true
+      }
+
+      if !store.filterQuery.isEmpty {
+        Button {
+          store.filterQuery = ""
+        } label: {
+          Image(systemName: "xmark.circle.fill")
+            .font(.caption)
+            .foregroundStyle(palette.textSecondary)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Clear filter text")
+      }
+
+      Button("Done") {
+        store.clearFilter()
+      }
+      .buttonStyle(.plain)
+      .font(.caption.weight(.medium))
+      .foregroundStyle(palette.accent)
+    }
+    .padding(.horizontal, PorcelainSpacing.lg)
+    .padding(.vertical, 8)
+    .background(palette.raisedSurface.opacity(0.6))
   }
 
   @ViewBuilder
   private func rankingRows(_ metric: MetricKind) -> some View {
-    let groups = metric == .cpu ? store.topCPUGroups : store.topMemoryGroups
-    let maxValue = groups.first.flatMap { metric.value(of: $0) } ?? 0
+    let rawGroups = metric == .cpu ? store.topCPUGroups : store.topMemoryGroups
+    let groups = PopoverFilter.filterGroups(rawGroups, query: store.filterQuery)
+    let maxValue = rawGroups.first.flatMap { metric.value(of: $0) } ?? 0
     Group {
-      if groups.isEmpty {
+      if rawGroups.isEmpty {
         waitingState
+      } else if groups.isEmpty {
+        noFilterMatchesState
       } else {
         ForEach(metric.rankingRows(for: groups)) { row in
           PorcelainGroupRowView(
@@ -258,17 +364,22 @@ struct PorcelainPopoverView: View {
       } else {
         statRows([NetworkPresentation.throughputRow(store.networkThroughput)])
         sectionLabel("Listening ports")
-        if let rows = store.portGroups {
-          if rows.isEmpty {
+        if let rawRows = store.portGroups {
+          if rawRows.isEmpty {
             inlineMessage(
               "No listening ports",
               detail: "Nothing is serving on this Mac right now.")
           } else {
-            ForEach(rows) { row in
-              PorcelainPortRowView(group: row, palette: palette, store: store)
+            let rows = PopoverFilter.filterPortGroups(rawRows, query: store.filterQuery)
+            if rows.isEmpty {
+              noFilterMatchesState
+            } else {
+              ForEach(rows) { row in
+                PorcelainPortRowView(group: row, palette: palette, store: store)
 
-              if row.id != rows.last?.id {
-                porcelainRowDivider
+                if row.id != rows.last?.id {
+                  porcelainRowDivider
+                }
               }
             }
           }
@@ -335,16 +446,21 @@ struct PorcelainPopoverView: View {
       case .idle:
         inlineMessage("No GPU activity", detail: "No app is drawing on the GPU right now.")
       case .ranked:
-        ForEach(Array(apps.enumerated()), id: \.element.id) { index, usage in
-          PorcelainGPUAppRowView(
-            usage: usage,
-            isTopConsumer: index == 0,
-            palette: palette,
-            store: store
-          )
+        let filteredApps = PopoverFilter.filterGPUApps(apps, query: store.filterQuery)
+        if filteredApps.isEmpty {
+          noFilterMatchesState
+        } else {
+          ForEach(Array(filteredApps.enumerated()), id: \.element.id) { index, usage in
+            PorcelainGPUAppRowView(
+              usage: usage,
+              isTopConsumer: index == 0,
+              palette: palette,
+              store: store
+            )
 
-          if usage.id != apps.last?.id {
-            porcelainRowDivider
+            if usage.id != filteredApps.last?.id {
+              porcelainRowDivider
+            }
           }
         }
       }
@@ -384,6 +500,24 @@ struct PorcelainPopoverView: View {
     emptyState(
       icon: "waveform.path", title: "Waiting for a signal…",
       detail: "The first sample will appear in a moment.")
+  }
+
+  private var noFilterMatchesState: some View {
+    VStack(spacing: PorcelainSpacing.sm) {
+      Image(systemName: "magnifyingglass")
+        .font(.title3)
+        .foregroundStyle(palette.textSecondary)
+        .accessibilityHidden(true)
+      Text("No matches for “\(PopoverFilter.normalizedQuery(store.filterQuery))”")
+        .font(.body.weight(.medium))
+      Button("Clear Filter") {
+        store.clearFilter()
+      }
+      .buttonStyle(.link)
+      .font(.caption)
+    }
+    .frame(maxWidth: .infinity)
+    .padding(.vertical, 40)
   }
 
   private func sectionLabel(_ text: String) -> some View {
@@ -446,7 +580,48 @@ struct PorcelainPopoverView: View {
       Spacer()
 
       Button {
-        SettingsWindowPresenter.present(open: { openWindow(id: HistoryWindowID.main) })
+        store.toggleFilter()
+      } label: {
+        Image(systemName: "magnifyingglass")
+          .frame(width: 28, height: 28)
+          .contentShape(Rectangle())
+      }
+      .buttonStyle(.plain)
+      .foregroundStyle(
+        (store.isFilterPresented || !store.filterQuery.isEmpty)
+          ? palette.accent : palette.textPrimary
+      )
+      .help("Filter apps and ports (⌘F)")
+      .accessibilityLabel("Filter apps and ports")
+
+      Button {
+        store.togglePin()
+      } label: {
+        Image(systemName: store.isPinned ? "pin.fill" : "pin")
+          .frame(width: 28, height: 28)
+          .contentShape(Rectangle())
+      }
+      .buttonStyle(.plain)
+      .foregroundStyle(store.isPinned ? palette.accent : palette.textPrimary)
+      .help(store.isPinned ? "Unpin window (⌘P)" : "Pin window on top (⌘P)")
+      .accessibilityLabel(store.isPinned ? "Unpin window" : "Pin window on top")
+
+      if store.isPinned {
+        Button {
+          store.isCompactHUD = true
+        } label: {
+          Image(systemName: "rectangle.compress.vertical")
+            .frame(width: 28, height: 28)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .foregroundStyle(palette.textPrimary)
+        .help("Collapse to Compact HUD strip")
+        .accessibilityLabel("Collapse to Compact HUD strip")
+      }
+
+      Button {
+        store.openHistory(fallback: { openWindow(id: HistoryWindowID.main) })
       } label: {
         Image(systemName: "chart.xyaxis.line")
           .frame(width: 28, height: 28)
@@ -454,7 +629,7 @@ struct PorcelainPopoverView: View {
       }
       .buttonStyle(.plain)
       .foregroundStyle(palette.textPrimary)
-      .help("Headroom History")
+      .help("Headroom History (⌘H)")
       .accessibilityLabel("Headroom History")
 
       Button {
@@ -468,7 +643,7 @@ struct PorcelainPopoverView: View {
       .foregroundStyle(palette.textPrimary)
       .disabled(store.isRefreshing)
       .opacity(store.isRefreshing ? 0.5 : 1)
-      .help("Refresh")
+      .help("Refresh (⌘R)")
       .accessibilityLabel("Refresh")
 
       Menu {
@@ -488,9 +663,47 @@ struct PorcelainPopoverView: View {
         }
 
         Button {
-          SettingsWindowPresenter.present(open: { openSettings() })
+          store.togglePin()
         } label: {
-          Label("Settings", systemImage: "gearshape")
+          Label(
+            store.isPinned ? "Unpin Window" : "Pin Window on Top",
+            systemImage: store.isPinned ? "pin.slash" : "pin")
+        }
+
+        if store.isPinned {
+          Button {
+            store.isCompactHUD = true
+          } label: {
+            Label("Compact HUD Strip", systemImage: "rectangle.compress.vertical")
+          }
+        }
+
+        Divider()
+
+        Button {
+          store.copySystemSnapshot(locale: locale)
+        } label: {
+          Label("Copy System Snapshot", systemImage: "doc.on.doc")
+        }
+
+        Button {
+          SystemUtilities.openActivityMonitor()
+        } label: {
+          Label("Open Activity Monitor", systemImage: "waveform.path.ecg")
+        }
+
+        Divider()
+
+        Button {
+          store.openSettings(tab: .general, fallback: { openSettings() })
+        } label: {
+          Label("Settings…", systemImage: "gearshape")
+        }
+
+        Button {
+          store.openSettings(tab: .about, fallback: { openSettings() })
+        } label: {
+          Label("About \(AppIdentity.displayName)", systemImage: "info.circle")
         }
 
         Divider()

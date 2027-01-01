@@ -25,6 +25,10 @@ final class MonitorStore {
     static let driveHealthAlertsEnabled = "driveHealthAlertsEnabled"
     static let mutedCPUAlertKeys = "mutedCPUAlertKeys"
     static let historyRecordingEnabled = "historyRecordingEnabled"
+    static let showsMenuBarTooltip = "showsMenuBarTooltip"
+    static let globalHotkeyPreset = "globalHotkeyPreset"
+    static let launchAtLoginPromptDismissed = "launchAtLoginPromptDismissed"
+    static let didAttemptDirectAutoLaunchAtLogin = "didAttemptDirectAutoLaunchAtLogin"
   }
 
   private(set) var topCPUGroups: [AppGroup] = []
@@ -94,7 +98,7 @@ final class MonitorStore {
     didSet {
       defaults.set(
         cpuConvention == .perCore, forKey: DefaultsKey.perCoreConvention)
-      guard cpuConvention != oldValue, isPopoverOpen else { return }
+      guard cpuConvention != oldValue, hasVisibleWindow else { return }
       scheduleOnDemandRefresh(scope: .full)
     }
   }
@@ -225,7 +229,81 @@ final class MonitorStore {
     }
   }
 
+  /// Dynamic 2–3 line live summary shown when hovering the menu bar icon.
+  var showsMenuBarTooltip: Bool {
+    didSet {
+      defaults.set(showsMenuBarTooltip, forKey: DefaultsKey.showsMenuBarTooltip)
+    }
+  }
+
+  /// Global shortcut (Carbon `RegisterEventHotKey`, sandbox-safe) to toggle
+  /// the System Headroom panel from any app. Defaults to `⌃⌥H`; can be
+  /// changed or disabled in Settings.
+  var globalHotkeyPreset: GlobalHotkeyPreset {
+    didSet {
+      defaults.set(globalHotkeyPreset.rawValue, forKey: DefaultsKey.globalHotkeyPreset)
+    }
+  }
+
+  /// Keeps the popover floating on top across apps and Spaces until unpinned.
+  var isPinned = false {
+    didSet {
+      guard isPinned != oldValue else { return }
+      if !isPinned {
+        isCompactHUD = false
+        stopIfIdle()
+      } else if timerTask == nil {
+        start()
+      } else if !isPopoverOpen {
+        stop()
+        start(resumingAfterPause: true)
+      }
+    }
+  }
+
+  /// Collapses a pinned window into a slim live floating HUD strip.
+  var isCompactHUD = false {
+    didSet {
+      if isCompactHUD, !isPinned {
+        isPinned = true
+      }
+    }
+  }
+
+  /// Target tab when opening Settings (for example, direct About menu actions).
+  var requestedSettingsTab: SettingsTab = .general
+
+  /// Inline search/filter state inside the popover list (`⌘F`).
+  var isFilterPresented = false
+  var filterQuery = ""
+
+  /// Updated by keyboard shortcuts (`1`–`6`) so `PopoverView` switches tabs.
+  var requestedTabSelection: PopoverTab?
+
+  /// True when `StatusBarController` drives `popoverDidAppear`/`Disappear`.
+  @ObservationIgnored var managesLifecycleExternally = false
+  @ObservationIgnored var onOpenSettings: ((SettingsTab) -> Void)?
+  @ObservationIgnored var onOpenHistory: (() -> Void)?
+  @ObservationIgnored var onDismissPanel: (() -> Void)?
+
   @ObservationIgnored private var _launchAtLogin = false
+  private(set) var launchAtLoginPromptDismissed = false
+
+  /// Shows a one-time, dismissible opt-in banner inside the popover when
+  /// Launch at Login is not yet enabled.
+  var shouldShowLaunchAtLoginPrompt: Bool {
+    !launchAtLoginPromptDismissed && !launchAtLogin
+  }
+
+  /// Mac App Store builds must never register a Login Item without explicit
+  /// user opt-in; Direct builds auto-enable once on first launch.
+  static var defaultAutoEnablesLaunchAtLogin: Bool {
+    #if DIRECT_EDITION
+      true
+    #else
+      false
+    #endif
+  }
 
   var launchAtLogin: Bool {
     get {
@@ -237,6 +315,7 @@ final class MonitorStore {
       let status = SMAppService.mainApp.status
       if newValue, status == .enabled {
         setLaunchAtLoginValue(true, message: nil, forceNotify: true)
+        dismissLaunchAtLoginPrompt()
         return
       }
       if !newValue, status == .notRegistered {
@@ -246,6 +325,7 @@ final class MonitorStore {
       do {
         if newValue {
           try SMAppService.mainApp.register()
+          dismissLaunchAtLoginPrompt()
         } else {
           try SMAppService.mainApp.unregister()
         }
@@ -270,8 +350,12 @@ final class MonitorStore {
     PopoverTab.visibleTabs(hasBattery: hasBatteryHardware || power != nil)
   }
 
+  private var hasVisibleWindow: Bool {
+    isPopoverOpen || isPinned
+  }
+
   var samplingScope: SamplingScope {
-    if isPopoverOpen { return .full }
+    if hasVisibleWindow { return .full }
     if menuBarDisplayMode == .network
       || (menuBarDisplayMode == .temperature && canReadTemperature)
       || lowDiskAlertsEnabled
@@ -306,6 +390,8 @@ final class MonitorStore {
   private var inFlightConvention: CPUConvention?
   private var hostnamesTask: Task<Void, Never>?
   private var terminationRefreshTask: Task<Void, Never>?
+  @ObservationIgnored private var tooltipRefreshTask: Task<Void, Never>?
+  @ObservationIgnored private var lastTooltipRefreshAt: SuspendingClock.Instant?
   private var refreshGeneration: UInt64 = 0
   private var pauseEpoch: UInt64 = 0
   private var isPopoverOpen = false
@@ -342,7 +428,7 @@ final class MonitorStore {
     if needsBackgroundSampling {
       if timerTask == nil {
         start()
-      } else if !isPopoverOpen {
+      } else if !hasVisibleWindow {
         stop()
         start(resumingAfterPause: false)
       }
@@ -425,6 +511,21 @@ final class MonitorStore {
     } else {
       historyRecordingEnabled = true
     }
+    if let storedTooltip = defaults.object(
+      forKey: DefaultsKey.showsMenuBarTooltip
+    ) as? Bool {
+      showsMenuBarTooltip = storedTooltip
+    } else {
+      showsMenuBarTooltip = true
+    }
+    if let storedHotkey = defaults.string(forKey: DefaultsKey.globalHotkeyPreset),
+      let parsedHotkey = GlobalHotkeyPreset(rawValue: storedHotkey)
+    {
+      globalHotkeyPreset = parsedHotkey
+    } else {
+      globalHotkeyPreset = .controlOptionH
+    }
+    launchAtLoginPromptDismissed = defaults.bool(forKey: DefaultsKey.launchAtLoginPromptDismissed)
     // Property observers don't run during init, and querying SMAppService does
     // synchronous XPC, so Settings refreshes login-item status when it opens.
     if needsBackgroundSampling {
@@ -453,8 +554,131 @@ final class MonitorStore {
     await historyStore?.clearAll()
   }
 
+  func openSettings(tab: SettingsTab = .general, fallback: (() -> Void)? = nil) {
+    requestedSettingsTab = tab
+    if let onOpenSettings {
+      onOpenSettings(tab)
+    } else if let fallback {
+      SettingsWindowPresenter.present(open: fallback)
+    }
+  }
+
+  func openHistory(fallback: (() -> Void)? = nil) {
+    if let onOpenHistory {
+      onOpenHistory()
+    } else if let fallback {
+      SettingsWindowPresenter.present(open: fallback)
+    }
+  }
+
+  func togglePin() {
+    isPinned.toggle()
+  }
+
+  func toggleFilter() {
+    if isFilterPresented {
+      clearFilter()
+    } else {
+      isFilterPresented = true
+    }
+  }
+
+  func clearFilter() {
+    filterQuery = ""
+    isFilterPresented = false
+  }
+
+  func copySystemSnapshot(locale: Locale = .current) {
+    let text = SnapshotFormatter.markdownSummary(
+      summary: systemSummary,
+      topCPU: topCPUGroups,
+      topMemory: topMemoryGroups,
+      volumes: volumes,
+      network: networkThroughput,
+      power: power,
+      temperature: temperature,
+      memoryMetric: processMemoryMetric,
+      locale: locale)
+    SystemUtilities.copyToPasteboard(text)
+  }
+
+  /// Takes a single lightweight host-only sample when hovering over the menu
+  /// bar icon in Icon-only mode and the cached reading is older than
+  /// `minimumInterval`. If no CPU baseline exists yet, takes one quick 250ms
+  /// follow-up tick so CPU % lands alongside the system tooltip delay.
+  func refreshTooltipSampleIfStale(minimumInterval: Duration = .seconds(4)) {
+    guard showsMenuBarTooltip, !hasVisibleWindow else { return }
+    let now = SuspendingClock.now
+    if let last = lastTooltipRefreshAt, last.duration(to: now) < minimumInterval {
+      return
+    }
+    lastTooltipRefreshAt = now
+    tooltipRefreshTask?.cancel()
+    tooltipRefreshTask = Task { [weak self] in
+      guard let self else { return }
+      await self.refreshNow(scope: .hostMetrics)
+      guard !Task.isCancelled, self.systemSummary.cpuPercent == nil, !self.hasVisibleWindow else {
+        return
+      }
+      try? await Task.sleep(for: .milliseconds(250))
+      guard !Task.isCancelled, !self.hasVisibleWindow else { return }
+      await self.refreshNow(scope: .hostMetrics)
+    }
+  }
+
   func refreshLaunchAtLoginStatus() {
-    applyLaunchAtLoginStatus(SMAppService.mainApp.status)
+    let status = SMAppService.mainApp.status
+    applyLaunchAtLoginStatus(status)
+    if status == .enabled || status == .requiresApproval {
+      dismissLaunchAtLoginPrompt()
+    }
+  }
+
+  /// Called once at live app startup (skipped during unit tests). Syncs current
+  /// login-item state, suppresses the opt-in banner if already enabled, and in
+  /// the Direct edition auto-registers once on first launch without overriding
+  /// later manual opt-outs.
+  func configureLaunchAtLoginOnStartup(
+    autoEnableOnFirstLaunch: Bool = MonitorStore.defaultAutoEnablesLaunchAtLogin,
+    statusProvider: () -> SMAppService.Status = { SMAppService.mainApp.status },
+    registerHandler: () throws -> Void = { try SMAppService.mainApp.register() }
+  ) {
+    let initialStatus = statusProvider()
+    applyLaunchAtLoginStatus(initialStatus)
+    if initialStatus == .enabled || initialStatus == .requiresApproval {
+      dismissLaunchAtLoginPrompt()
+      return
+    }
+    guard autoEnableOnFirstLaunch,
+      !defaults.bool(forKey: DefaultsKey.didAttemptDirectAutoLaunchAtLogin)
+    else {
+      return
+    }
+    defaults.set(true, forKey: DefaultsKey.didAttemptDirectAutoLaunchAtLogin)
+    do {
+      try registerHandler()
+      let updatedStatus = statusProvider()
+      applyLaunchAtLoginStatus(updatedStatus, forceNotify: true)
+      if updatedStatus == .enabled || updatedStatus == .requiresApproval {
+        dismissLaunchAtLoginPrompt()
+      }
+    } catch {
+      applyLaunchAtLoginStatus(
+        statusProvider(),
+        errorMessage: error.localizedDescription,
+        forceNotify: true)
+    }
+  }
+
+  func dismissLaunchAtLoginPrompt() {
+    guard !launchAtLoginPromptDismissed else { return }
+    launchAtLoginPromptDismissed = true
+    defaults.set(true, forKey: DefaultsKey.launchAtLoginPromptDismissed)
+  }
+
+  func enableLaunchAtLoginFromPrompt() {
+    launchAtLogin = true
+    dismissLaunchAtLoginPrompt()
   }
 
   func refreshNotificationStatus() async {
@@ -516,6 +740,8 @@ final class MonitorStore {
   func popoverDidAppear() {
     let previousScope = samplingScope
     isPopoverOpen = true
+    tooltipRefreshTask?.cancel()
+    tooltipRefreshTask = nil
     hostnamesTask?.cancel()
     hostnamesTask = Task { [weak self] in await self?.refreshLocalHostnames() }
     if timerTask == nil {
@@ -805,7 +1031,7 @@ final class MonitorStore {
     case .appRefused, .signalFailed:
       return
     }
-    guard isPopoverOpen || needsBackgroundSampling else { return }
+    guard hasVisibleWindow || needsBackgroundSampling else { return }
     terminationRefreshTask?.cancel()
     terminationRefreshTask = Task { [weak self] in
       try? await Task.sleep(for: .seconds(1))
@@ -815,7 +1041,7 @@ final class MonitorStore {
   }
 
   private func refreshIfActive() async {
-    guard isPopoverOpen || needsBackgroundSampling else { return }
+    guard hasVisibleWindow || needsBackgroundSampling else { return }
     await refreshNow(scope: samplingScope)
   }
 
@@ -866,13 +1092,15 @@ final class MonitorStore {
     isRefreshing = false
     terminationRefreshTask?.cancel()
     terminationRefreshTask = nil
+    tooltipRefreshTask?.cancel()
+    tooltipRefreshTask = nil
     refreshGeneration &+= 1
   }
 
-  /// Sampling stays alive while anything needs it: the open popover, the
-  /// menu bar percent, or alerts.
+  /// Sampling stays alive while anything needs it: the open or pinned popover,
+  /// the menu bar readout, or alerts.
   private func stopIfIdle() {
-    guard !isPopoverOpen, !needsBackgroundSampling else { return }
+    guard !hasVisibleWindow, !needsBackgroundSampling else { return }
     stop()
   }
 
@@ -925,7 +1153,8 @@ final class MonitorStore {
       networkThroughput: NetworkThroughput? = nil,
       power: PowerSnapshot? = nil,
       hasBatteryHardware: Bool? = nil,
-      memoryMetric: ProcessMemoryMetric = .physicalFootprint
+      memoryMetric: ProcessMemoryMetric = .physicalFootprint,
+      showsLaunchAtLoginPrompt: Bool = false
     ) -> MonitorStore {
       let suiteName = "com.vinnycarpenter.SystemHeadroom.preview.\(UUID().uuidString)"
       guard let defaults = UserDefaults(suiteName: suiteName) else {
@@ -958,6 +1187,9 @@ final class MonitorStore {
       store.processMemoryMetric = memoryMetric
       store.lastUpdated = Date()
       store.usesPorcelainAppearance = usesPorcelainAppearance
+      if !showsLaunchAtLoginPrompt {
+        store.dismissLaunchAtLoginPrompt()
+      }
       return store
     }
   }
