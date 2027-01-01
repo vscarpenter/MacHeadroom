@@ -7,6 +7,7 @@ import SwiftUI
 struct AboutView: View {
   var updater: UpdaterClient? = UpdaterProvider.shared
   var capability: TerminationCapability = .current
+  @State private var copiedDiagnostics = false
 
   var body: some View {
     VStack(spacing: 8) {
@@ -38,6 +39,23 @@ struct AboutView: View {
       }
       .padding(.top, 8)
 
+      Button {
+        let diagnostics = SnapshotFormatter.diagnosticsSummary(
+          buildFlavor: capability.buildFlavorName)
+        SystemUtilities.copyToPasteboard(diagnostics)
+        copiedDiagnostics = true
+        Task {
+          try? await Task.sleep(for: .seconds(2))
+          copiedDiagnostics = false
+        }
+      } label: {
+        Label(
+          copiedDiagnostics ? "Copied Diagnostics" : "Copy Diagnostics",
+          systemImage: copiedDiagnostics ? "checkmark" : "doc.on.doc")
+      }
+      .controlSize(.small)
+      .padding(.top, 6)
+
       if UpdaterPresentation.isVisible(capability: capability, hasUpdater: updater != nil),
         let updater
       {
@@ -45,7 +63,7 @@ struct AboutView: View {
           updater.checkForUpdates()
         }
         .disabled(!updater.canCheckForUpdates)
-        .padding(.top, 8)
+        .padding(.top, 4)
         .accessibilityIdentifier("check-for-updates-button")
       }
     }

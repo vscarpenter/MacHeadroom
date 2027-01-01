@@ -22,11 +22,14 @@ and cycle count.
 Headroom History records lightweight 1-minute host rollups locally in
 SQLite (7-day retention, slowing automatically in Low Power Mode) and opens
 from the popover footer into a dedicated Swift Charts window (`1h`, `6h`,
-`24h`, `7d`) with hover scrubbing and spike markers. Customize the menu bar
-with an Adaptive readout (automatically surfacing whichever resource is
-tightest) and optional notifications for sustained CPU spikes, critical
-memory pressure, low startup drive space, thermal throttling, and (Direct)
-SSD health warnings.
+`24h`, `7d`) with hover scrubbing, spike markers, and one-click CSV export.
+Customize the menu bar with an Adaptive readout (automatically surfacing
+whichever resource is tightest), a live hover tooltip (even in Icon-only
+mode), a right-click quick menu, optional global toggle shortcut, Pin-on-top
+mode with a collapsible Compact HUD strip, inline `⌘F` search/filter across
+apps and listening ports, Markdown system snapshots, and optional
+notifications for sustained CPU spikes, critical memory pressure, low
+startup drive space, thermal throttling, and (Direct) SSD health warnings.
 
 ## Requirements
 
@@ -167,7 +170,17 @@ and [DirectEditionSettingsOptionA.md](Documentation/DirectEditionSettingsOptionA
   sampler, `HistoryRecorder`, and the UI: it ticks, pulls live app metadata
   from `NSWorkspace`, evaluates alerts, and republishes the top-10 lists.
 - `App/MenuBarPresentation.swift` formats adaptive and fixed menu bar
-  readouts.
+  readouts and dynamic 2–3 line hover tooltips.
+- `App/StatusBarController.swift` drives the AppKit `NSStatusItem`,
+  pointer hover tracking, right-click quick menu, pinnable floating
+  `NSPanel` & `CompactHUDView` strip, in-popover keyboard shortcuts, and
+  cross-app/cross-Space window fronting for Settings, About, and History.
+- `App/GlobalHotkeyManager.swift` handles optional global toggle shortcuts
+  via sandbox-safe Carbon `RegisterEventHotKey` (zero Accessibility
+  permissions required).
+- `App/SnapshotFormatter.swift` & `Sampling/HistoryCSVExporter.swift`
+  power inline row filtering (`⌘F`), Markdown system snapshots, About
+  diagnostics copy, Activity Monitor handoff, and RFC-4180 CSV export.
 - `App/SingleInstanceGuard.swift` keeps one copy running. A new launch
   broadcasts a takeover notice and any older instance quits, so the
   newest build always wins.

@@ -97,6 +97,13 @@ private struct PortRowMenuItems: View {
         }
       }
     }
+    if !flattened {
+      Divider()
+    }
+    Button("Copy App Name") { handler.copy(group.name) }
+    Button("Copy PID (\(group.representativePID))") {
+      handler.copy(String(group.representativePID))
+    }
   }
 
   private var openButtons: some View {

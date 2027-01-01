@@ -21,63 +21,68 @@ bucket names, or CloudFront distribution IDs here.
   for the retained `ClaimsTable` orphan, deleted secret/Lambdas/API, and
   out-of-band CloudFront OAC bucket policy).
 
-## Resuming from here (December 30, 2026)
+## Resuming from here (January 1, 2027)
 
-System Headroom **2.0.0 (22)** is implemented and verified on branch
-`feature/v2.0.0` (built on top of PR #23 `chore/appstore-1.7.0-smc-gate`).
-Direct 1.7.0 (21) is live on macheadroom.com and Mac App Store 1.7.0 (21)
-was uploaded to App Store Connect.
+System Headroom **2.1.0 (23)** is implemented and verified on branch
+`feature/v2.1.0` (branched from `main` @ `7c3bdd7`). System Headroom
+**2.0.0 (22)** is live on macheadroom.com (Direct) and uploaded to App Store
+Connect (Mac App Store), with refreshed 2.0.0 screenshots on both the repo
+and `macheadroom.com`.
 
-Done for 2.0.0 (22):
+Done for 2.1.0 (23):
 
-- **Phase 0 (Sandbox & Hardware Verification):** Validated
-  `task_name_for_pid` + `task_info(TASK_VM_INFO)` physical footprint
-  (948/949 same-user processes), `proc_pidpath` + 31-byte `proc_name`,
-  64-bit `NET_RT_IFLIST2` network counters, `IOPowerSources` /
-  `AppleSmartBattery` (including the desktop `BatteryInstalled = 0` guard),
-  and ~39 µs/sample local SQLite WAL history overhead inside the shipping
-  App Sandbox (`SANDBOX_NOTES.md`, `Evidence/v2-power-network-spike/`).
-- **Phase 1 (Accuracy & Thermal Parity):** Both App Store and Direct now
-  report physical footprint (`TaskFootprintBridge.h`); nested `.app` / XPC
-  helpers consolidate under their parent app in `GroupingEngine`; public
-  macOS `ProcessInfo.thermalState` surfaces on GPU and CPU views across
-  both editions; M3 `Tf` P-core/GPU keys added to `TemperatureSampler`.
-- **Phase 2 (Network & Laptop Power):** Upgraded Ports → **Network** with
-  live 64-bit Up/Down throughput above Listening Ports (`NetworkSampler`,
-  `NetworkCountersBridge.h`), and added a laptop-only **Power** tab
-  (`PowerSampler`) hidden on desktop Macs across both Porcelain and Classic
-  skins.
-- **Phase 3 (Adaptive Menu Bar & Multi-Resource Alerts):** Added
-  `MenuBarPresentation` (`Icon only`, `Adaptive`, `CPU %`, `Memory headroom`,
-  `Network`, `Battery`, `Temperature`) and `ResourceAlertTracker` (Critical
-  memory pressure, Low startup drive space < 20 GB, Thermal throttling,
-  Direct NVMe SMART warnings), plus per-app Mute CPU Alerts via row context
-  menu and Settings reset.
-- **Phase 4 (Headroom History & Spike Replay):** Added local zero-dependency
-  SQLite WAL `HistoryStore`, low-power `HistoryRecorder` (10s normal / 60s
-  Low Power Mode, on by default, 7-day retention), and a dedicated
-  resizable Swift Charts `HistoryView` window (`1h`/`6h`/`24h`/`7d`, hover
-  scrubbing, spike culprit markers) opened from the popover footer.
-- **Phase 5 (2.0.0 Polish & Dual-Edition Verification):** Added
-  `NSPrivacyAccessedAPICategorySystemBootTime` (`35F9.1`) to
-  `PrivacyInfo.xcprivacy`, updated `CLAUDE.md` and `README.md`, bumped to
-  `2.0.0 (22)`, and verified the full sandboxed test suite, unsandboxed
-  live tests, universal App Store Release build (zero Sparkle / AppleSMC
-  symbols), universal Direct `--ad-hoc` build, and Python/Swift script
-  tests.
+- **AppKit `StatusBarController` & Pin Mode:** Replaced SwiftUI
+  `MenuBarExtra` with a public AppKit `NSStatusItem` + pinnable floating
+  `HeadroomPanel: NSPanel` (`Pin` toggle / `⌘P`). Pinning keeps the panel
+  floating above normal and full-screen windows across Spaces (`.floating`,
+  `.canJoinAllSpaces`, `.fullScreenAuxiliary`), draggable anywhere on
+  screen, with live sampling active until unpinned or dismissed. Added a
+  collapsible **Compact HUD Strip** (`CompactHUDView`, 400×46) while pinned.
+- **Reliable Window Fronting & Direct About:** Replaced cooperative-only
+  window activation with `WindowCoordinator` + upgraded
+  `SettingsWindowPresenter.present(window:)` (`.moveToActiveSpace`,
+  `NSApp.activate(ignoringOtherApps: true)`, `orderFrontRegardless()`,
+  `makeKeyAndOrderFront`, and a next-runloop re-raise pass) so Settings,
+  About, History, Force Quit confirmation, and Sparkle update dialogs never
+  appear buried behind Chrome/Xcode or on another Space. Added direct
+  **About System Headroom** menu items and **Copy Diagnostics** in
+  `AboutView`.
+- **Apple HIG Menu Bar Hover Tooltip:** Added `MenuBarPresentation.tooltip`
+  and `StatusButtonHoverView` (`NSTrackingArea`) triggering an on-demand
+  host-only refresh when stale (> 4s), so hovering over the menu bar icon
+  surfaces live CPU, memory headroom & pressure, network, battery, and
+  thermal telemetry even in `Icon only` mode (toggleable in Settings).
+- **All 7 Convenience Features:**
+  - Right-click / Control-click menu bar quick `NSMenu` (Pin/Unpin, Compact
+    HUD, History, Menu Bar Readout submenu, Copy System Snapshot, Open
+    Activity Monitor, Settings, About, Quit).
+  - Optional sandbox-safe **Global Toggle Shortcut** (`GlobalHotkeyManager`
+    via Carbon `RegisterEventHotKey`, off by default, zero Accessibility
+    permissions).
+  - In-popover keyboard shortcuts (`1`–`6` tabs, `⌘P`, `⌘R`, `⌘H`, `⌘F`,
+    `⌘,`, `Esc`) guarded against active search-field typing.
+  - Inline **Quick Search / Filter (`⌘F`)** across CPU, Memory, GPU, and
+    Network listening ports inside the fixed-height list container (zero
+    popover height change).
+  - **Copy System Snapshot** (Markdown summary in `⋯` and right-click menus)
+    & **History CSV Export** (`HistoryCSVExporter` + `NSSavePanel` toolbar
+    button in `HistoryView`).
+  - **Row Quick-Copy** (`Copy App Name`, `Copy PID` in both editions) &
+    **Open Activity Monitor** handoff.
+  - **Compact Pinned HUD Strip** (`CompactHUDView`).
 
 Next:
 
-- Push `feature/v2.0.0` and open a PR (or merge after review).
-- Cut Direct **2.0.0 (22)** (`./Scripts/direct-release prepare` / `publish`)
-  and archive/upload Mac App Store **2.0.0 (22)** to App Store Connect when
-  ready (after 1.7.0 finishes review or superseding build 21).
-- Spot-check the live UI on a MacBook (verify the 6-tab laptop Power tab
-  and History charts window) and refresh `App-Store-Screenshots/` for 2.0.0.
+- Live-test the local Direct 2.1.0 (23) build (Pin mode across Spaces,
+  Compact HUD drag/expand, About window fronting over Chrome/Xcode, hover
+  tooltip in Icon-only mode, right-click quick menu, global hotkey, `⌘F`
+  filter, and CSV export).
+- Push `feature/v2.1.0`, open PR, merge to `main`, and cut Direct + Mac App
+  Store 2.1.0 (23) releases when ready.
 
 Blockers: none. Things to know.
 
-- Next release after 2.0.0 (22) needs build 23 or higher.
+- Next release after 2.1.0 (23) needs build 24 or higher.
 - The untracked `input/` folder trips `direct-release`'s clean-tree
   check (`--allow-dirty` needed while it remains).
 - The shell exports `AWS_PROFILE=default`; Direct publishes used

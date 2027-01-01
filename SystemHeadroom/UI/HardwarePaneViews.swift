@@ -78,6 +78,7 @@ private struct UsedShareBar: View {
 
 struct GPUPaneView: View {
   let store: MonitorStore
+  var filterQuery: String = ""
   @Environment(\.locale) private var locale
 
   var body: some View {
@@ -121,8 +122,13 @@ struct GPUPaneView: View {
     case .idle:
       PaneMessage("No GPU activity")
     case .ranked:
-      ForEach(apps) { usage in
-        GPUAppRowView(usage: usage, store: store)
+      let filtered = PopoverFilter.filterGPUApps(apps, query: filterQuery)
+      if filtered.isEmpty {
+        PaneMessage("No matches for “\(PopoverFilter.normalizedQuery(filterQuery))”")
+      } else {
+        ForEach(filtered) { usage in
+          GPUAppRowView(usage: usage, store: store)
+        }
       }
     }
   }

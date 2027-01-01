@@ -5,6 +5,7 @@ import SwiftUI
 /// Rows are uniform height so the pane's ideal height can never depend on content.
 struct PortsPaneView: View {
   let store: MonitorStore
+  var filterQuery: String = ""
 
   var body: some View {
     if store.lastUpdated == nil {
@@ -21,14 +22,21 @@ struct PortsPaneView: View {
         .padding(.top, 4)
         .accessibilityAddTraits(.isHeader)
 
-      if let rows = store.portGroups {
-        if rows.isEmpty {
+      if let rawRows = store.portGroups {
+        if rawRows.isEmpty {
           Text("No listening ports")
             .foregroundStyle(.secondary)
             .padding(.vertical, 20)
         } else {
-          ForEach(rows) { row in
-            PortRowView(group: row, store: store)
+          let rows = PopoverFilter.filterPortGroups(rawRows, query: filterQuery)
+          if rows.isEmpty {
+            Text("No matches for “\(PopoverFilter.normalizedQuery(filterQuery))”")
+              .foregroundStyle(.secondary)
+              .padding(.vertical, 20)
+          } else {
+            ForEach(rows) { row in
+              PortRowView(group: row, store: store)
+            }
           }
         }
       } else {

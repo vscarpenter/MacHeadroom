@@ -1,23 +1,40 @@
 import AppKit
 
-/// Opening the Settings scene is not enough to show it. The app is
-/// `LSUIElement`, and the MenuBarExtra panel is a non-activating window, so
-/// the app is never frontmost: the panel dismisses on the tap, the app goes
-/// inactive, and the Settings window is left ordered behind whichever app the
-/// user was actually in. Measured on macOS 26.6.2 with an LSUIElement harness
-/// reproducing the panel dismissal — rank among on-screen normal windows:
+/// Opening a secondary window (Settings, About, History) from an `LSUIElement`
+/// menu bar app requires explicit cross-app activation and active-Space
+/// collection behavior. On macOS 14+, cooperative `NSApp.activate()` can be
+/// ignored when invoked during menu or non-activating panel dismissal while
+/// another regular app is frontmost, leaving About or Settings buried behind
+/// Chrome/Xcode or stranded on another Space.
 ///
-///     open only                  rank 1, key = false   (the reported bug)
-///     open, then NSApp.activate  rank 0, key = true
-///
-/// Order matters: activating before the window exists has nothing to raise.
+/// `present(window:)` moves the window onto the active Space, deminiaturizes
+/// if needed, activates with `ignoringOtherApps: true`, orders it frontmost,
+/// and performs a single next-runloop re-raise pass so late menu teardown can
+/// never steal focus back.
 @MainActor
 enum SettingsWindowPresenter {
   static func present(
     open: () -> Void,
-    activate: () -> Void = { NSApp.activate() }
+    activate: () -> Void = { NSApp?.activate(ignoringOtherApps: true) }
   ) {
     open()
     activate()
+  }
+
+  static func present(window: NSWindow) {
+    window.collectionBehavior.insert(.moveToActiveSpace)
+    if window.isMiniaturized {
+      window.deminiaturize(nil)
+    }
+    NSApp?.activate(ignoringOtherApps: true)
+    window.orderFrontRegardless()
+    window.makeKeyAndOrderFront(nil)
+
+    DispatchQueue.main.async { [weak window] in
+      guard let window, window.isVisible else { return }
+      NSApp?.activate(ignoringOtherApps: true)
+      window.orderFrontRegardless()
+      window.makeKeyAndOrderFront(nil)
+    }
   }
 }

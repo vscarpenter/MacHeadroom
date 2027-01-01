@@ -90,7 +90,26 @@ struct HelpView: View {
           )
           HelpFact(
             title: "Adjust the cadence",
-            detail: "In General, choose a sampling interval, customize the menu bar readout, or launch System Headroom when you sign in."
+            detail: "In General, choose a sampling interval, customize the menu bar readout, configure a global toggle shortcut, or launch System Headroom when you sign in."
+          )
+        }
+
+        HelpSection("Pin, hover, and shortcuts", systemImage: "pin") {
+          HelpFact(
+            title: "Pin on top & Compact HUD",
+            detail: "Select the pin button or press ⌘P to keep System Headroom floating above other windows and across Spaces. Drag anywhere on the pinned panel to reposition it, or select the collapse button to shrink it to a slim Compact HUD ticker."
+          )
+          HelpFact(
+            title: "Menu bar hover tooltip & quick menu",
+            detail: "Rest the pointer over the menu bar icon for a live summary of CPU, memory headroom, network, battery, and thermals—even in Icon only mode. Right-click or Control-click the icon for quick actions."
+          )
+          HelpFact(
+            title: "Keyboard shortcuts & quick filter",
+            detail: "Press 1–6 to switch tabs, ⌘F to filter apps, PIDs, or listening ports, ⌘P to pin, ⌘R to refresh, ⌘H for History, ⌘, for Settings, and Esc to clear the filter or close."
+          )
+          HelpFact(
+            title: "Copy snapshots & export CSV",
+            detail: "Use the … or right-click menu to copy a Markdown system snapshot or open Activity Monitor, Control-click any row to copy its app name or PID, and use the export button in Headroom History to save a CSV file."
           )
         }
 

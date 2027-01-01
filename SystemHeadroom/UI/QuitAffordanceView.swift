@@ -117,7 +117,7 @@ enum ForceQuitConfirmation {
     forceButton.keyEquivalent = ""
     let cancelButton = alert.addButton(withTitle: "Cancel")
     cancelButton.keyEquivalent = "\u{1b}"
-    NSApp?.activate()
+    NSApp?.activate(ignoringOtherApps: true)
     return alert.runModal() == .alertFirstButtonReturn
   }
 }
@@ -168,20 +168,30 @@ extension View {
     modifier(QuitHoverModifier(enabled: enabled, isHovered: isHovered))
   }
 
-  /// Row-level context menu and VoiceOver actions. Offers Mute/Unmute CPU
-  /// alerts in every edition, plus Quit / Force Quit when the store can
-  /// terminate processes (Direct edition).
+  /// Row-level context menu and VoiceOver actions. Offers Copy App Name /
+  /// Copy PID and Mute/Unmute CPU alerts in every edition, plus Quit / Force
+  /// Quit when the store can terminate processes (Direct edition).
   @ViewBuilder
   func quitContextMenu(for group: AppGroup, store: MonitorStore) -> some View {
     let isMuted = store.isCPUAlertMuted(for: group)
     let muteTitle =
       isMuted ? "Unmute CPU Alerts for \(group.name)" : "Mute CPU Alerts for \(group.name)"
+    let pidText = String(group.representativePID)
     if store.canTerminate {
       self
         .contextMenu {
+          Button("Copy App Name") { SystemUtilities.copyToPasteboard(group.name) }
+          Button("Copy PID (\(pidText))") { SystemUtilities.copyToPasteboard(pidText) }
+          Divider()
           Button(muteTitle) { store.toggleMuteCPUAlert(for: group) }
           Divider()
           QuitMenuItems(group: group, store: store)
+        }
+        .accessibilityAction(named: "Copy App Name") {
+          SystemUtilities.copyToPasteboard(group.name)
+        }
+        .accessibilityAction(named: "Copy PID") {
+          SystemUtilities.copyToPasteboard(pidText)
         }
         .accessibilityAction(named: isMuted ? "Unmute CPU Alerts" : "Mute CPU Alerts") {
           store.toggleMuteCPUAlert(for: group)
@@ -195,7 +205,16 @@ extension View {
     } else {
       self
         .contextMenu {
+          Button("Copy App Name") { SystemUtilities.copyToPasteboard(group.name) }
+          Button("Copy PID (\(pidText))") { SystemUtilities.copyToPasteboard(pidText) }
+          Divider()
           Button(muteTitle) { store.toggleMuteCPUAlert(for: group) }
+        }
+        .accessibilityAction(named: "Copy App Name") {
+          SystemUtilities.copyToPasteboard(group.name)
+        }
+        .accessibilityAction(named: "Copy PID") {
+          SystemUtilities.copyToPasteboard(pidText)
         }
         .accessibilityAction(named: isMuted ? "Unmute CPU Alerts" : "Mute CPU Alerts") {
           store.toggleMuteCPUAlert(for: group)
