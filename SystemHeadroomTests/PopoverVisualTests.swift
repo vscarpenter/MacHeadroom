@@ -298,5 +298,31 @@ struct PopoverVisualTests {
       .appendingPathComponent("SystemHeadroom-Porcelain-pinned-filter-light.png")
     try filterData.write(to: filterURL)
     print("UI_RENDER pinned-filter-light \(filterURL.path)")
+
+    for usesPorcelain in [true, false] {
+      let base = PreviewFixtures.makeStore(usesPorcelainAppearance: usesPorcelain)
+      let promptStore = MonitorStore.preview(
+        cpuGroups: base.topCPUGroups,
+        memoryGroups: base.topMemoryGroups,
+        summary: base.systemSummary,
+        usesPorcelainAppearance: usesPorcelain,
+        showsLaunchAtLoginPrompt: true)
+      let hosting = NSHostingView(
+        rootView: PopoverView(store: promptStore, initialTab: .cpu)
+          .environment(\.colorScheme, .light)
+      )
+      let size = hosting.intrinsicContentSize
+      hosting.frame = CGRect(origin: .zero, size: size)
+      hosting.layoutSubtreeIfNeeded()
+      let bitmap = try #require(hosting.bitmapImageRepForCachingDisplay(in: hosting.bounds))
+      hosting.cacheDisplay(in: hosting.bounds, to: bitmap)
+      let data = try #require(bitmap.representation(using: .png, properties: [:]))
+      #expect(data.count > 10_000)
+      let skin = usesPorcelain ? "Porcelain" : "Classic"
+      let url = FileManager.default.temporaryDirectory
+        .appendingPathComponent("SystemHeadroom-\(skin)-login-banner.png")
+      try data.write(to: url)
+      print("UI_RENDER login-banner-\(skin.lowercased()) \(url.path)")
+    }
   }
 }

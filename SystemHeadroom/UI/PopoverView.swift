@@ -104,6 +104,11 @@ struct PopoverView: View {
 
   private var list: some View {
     VStack(spacing: 0) {
+      if store.shouldShowLaunchAtLoginPrompt {
+        classicLaunchAtLoginBanner
+        Divider()
+      }
+
       if store.isFilterPresented {
         classicFilterBar
         Divider()
@@ -149,6 +154,40 @@ struct PopoverView: View {
     .onChange(of: store.isFilterPresented) { _, presented in
       isFilterFocused = presented
     }
+  }
+
+  private var classicLaunchAtLoginBanner: some View {
+    HStack(spacing: 8) {
+      Image(systemName: "menubar.rectangle")
+        .font(.caption)
+        .foregroundStyle(Color.accentColor)
+        .accessibilityHidden(true)
+
+      Text("Launch at login?")
+        .font(.caption.weight(.medium))
+        .lineLimit(1)
+
+      Spacer(minLength: 4)
+
+      Button("Not now") {
+        withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.15)) {
+          store.dismissLaunchAtLoginPrompt()
+        }
+      }
+      .buttonStyle(.plain)
+      .font(.caption)
+      .foregroundStyle(.secondary)
+
+      Button("Enable") {
+        withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.15)) {
+          store.enableLaunchAtLoginFromPrompt()
+        }
+      }
+      .buttonStyle(.borderedProminent)
+      .controlSize(.small)
+    }
+    .padding(.horizontal, 12)
+    .padding(.vertical, 7)
   }
 
   private var classicFilterBar: some View {

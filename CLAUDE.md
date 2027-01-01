@@ -181,6 +181,15 @@ logic fixture-testable:
   `MonitorStore.canTerminate` and only the unsandboxed Direct build
   (`Scripts/build-direct.sh`) has it. Do not add termination UI to the
   Mac App Store build.
+- **Launch at login obeys Mac App Store consent rules.** In the Mac App
+  Store build (`!DIRECT_EDITION`), `SMAppService.mainApp.register()` is
+  never called automatically at launch: **Launch at login** remains opt-in
+  in Settings → General, and a one-time dismissible opt-in banner appears
+  inside the popover's fixed-height list region until enabled or dismissed.
+  In the Direct build (`DIRECT_EDITION`), `MonitorStore.configureLaunchAtLoginOnStartup()`
+  auto-registers once on first launch (persisting `didAttemptDirectAutoLaunchAtLogin`
+  so manual opt-outs are never overridden) and suppresses the popover banner
+  when already enabled.
 - **Opening secondary windows (Settings, About, History, Force Quit, Sparkle) must force cross-app activation and active-Space placement.**
   The app is `LSUIElement` and `HeadroomPanel` is a non-activating panel, so
   cooperative `NSApp.activate()` can be silently ignored during menu or

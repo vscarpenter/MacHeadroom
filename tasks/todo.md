@@ -59,6 +59,10 @@ Done for 2.1.0 (23):
   - Sandbox-safe **Global Toggle Shortcut** (`GlobalHotkeyManager` via
     Carbon `RegisterEventHotKey`, defaults to `⌃⌥H`, zero Accessibility
     permissions, customizable or disableable in Settings).
+  - **Launch at Login onboarding:** Kept opt-in in Settings for Mac App
+    Store compliance with a one-time dismissible opt-in banner inside the
+    popover (zero height change), while the Direct edition auto-enables
+    once on first launch without overriding later manual opt-outs.
   - In-popover keyboard shortcuts (`1`–`6` tabs, `⌘P`, `⌘R`, `⌘H`, `⌘F`,
     `⌘,`, `Esc`) guarded against active search-field typing.
   - Inline **Quick Search / Filter (`⌘F`)** across CPU, Memory, GPU, and

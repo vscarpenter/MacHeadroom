@@ -1,5 +1,6 @@
 import AppKit
 import Foundation
+import ServiceManagement
 import SwiftUI
 import Testing
 
@@ -360,5 +361,124 @@ struct V21ConvenienceTests {
     #expect(!window.collectionBehavior.contains(.moveToActiveSpace))
     SettingsWindowPresenter.present(window: window)
     #expect(window.collectionBehavior.contains(.moveToActiveSpace))
+  }
+
+  // MARK: - Launch at Login Opt-In Banner & Direct Auto-Enable
+
+  @Test("App Store startup keeps Launch at Login opt-in and shows one-time dismissible prompt")
+  @MainActor
+  func appStoreStartupShowsOptInPrompt() throws {
+    let suiteName = "com.vinnycarpenter.SystemHeadroomTests.login.mas.\(UUID().uuidString)"
+    let defaults = try #require(UserDefaults(suiteName: suiteName))
+    defaults.removePersistentDomain(forName: suiteName)
+    defer { defaults.removePersistentDomain(forName: suiteName) }
+
+    let store = MonitorStore(defaults: defaults, alertDelivery: NoOpAlertDelivery())
+    var registerCalls = 0
+
+    store.configureLaunchAtLoginOnStartup(
+      autoEnableOnFirstLaunch: false,
+      statusProvider: { .notRegistered },
+      registerHandler: { registerCalls += 1 }
+    )
+
+    #expect(registerCalls == 0)
+    #expect(!store.launchAtLogin)
+    #expect(store.shouldShowLaunchAtLoginPrompt)
+
+    store.dismissLaunchAtLoginPrompt()
+    #expect(!store.shouldShowLaunchAtLoginPrompt)
+
+    // Dismissal persists across launches.
+    let relaunched = MonitorStore(defaults: defaults, alertDelivery: NoOpAlertDelivery())
+    relaunched.configureLaunchAtLoginOnStartup(
+      autoEnableOnFirstLaunch: false,
+      statusProvider: { .notRegistered },
+      registerHandler: { registerCalls += 1 }
+    )
+    #expect(!relaunched.shouldShowLaunchAtLoginPrompt)
+    #expect(registerCalls == 0)
+  }
+
+  @Test("Direct startup auto-enables Launch at Login once on first launch and respects later opt-out")
+  @MainActor
+  func directStartupAutoEnablesOnce() throws {
+    let suiteName = "com.vinnycarpenter.SystemHeadroomTests.login.direct.\(UUID().uuidString)"
+    let defaults = try #require(UserDefaults(suiteName: suiteName))
+    defaults.removePersistentDomain(forName: suiteName)
+    defer { defaults.removePersistentDomain(forName: suiteName) }
+
+    var simulatedStatus: SMAppService.Status = .notRegistered
+    var registerCalls = 0
+
+    let firstLaunch = MonitorStore(defaults: defaults, alertDelivery: NoOpAlertDelivery())
+    firstLaunch.configureLaunchAtLoginOnStartup(
+      autoEnableOnFirstLaunch: true,
+      statusProvider: { simulatedStatus },
+      registerHandler: {
+        registerCalls += 1
+        simulatedStatus = .enabled
+      }
+    )
+
+    #expect(registerCalls == 1)
+    #expect(firstLaunch.launchAtLogin)
+    #expect(!firstLaunch.shouldShowLaunchAtLoginPrompt)
+
+    // Simulate the user later turning Launch at Login off manually in Settings.
+    simulatedStatus = .notRegistered
+    let secondLaunch = MonitorStore(defaults: defaults, alertDelivery: NoOpAlertDelivery())
+    secondLaunch.configureLaunchAtLoginOnStartup(
+      autoEnableOnFirstLaunch: true,
+      statusProvider: { simulatedStatus },
+      registerHandler: {
+        registerCalls += 1
+        simulatedStatus = .enabled
+      }
+    )
+
+    // Must not re-enable behind the user's back on subsequent launches.
+    #expect(registerCalls == 1)
+    #expect(!secondLaunch.launchAtLogin)
+    #expect(!secondLaunch.shouldShowLaunchAtLoginPrompt)
+  }
+
+  @Test("Existing enabled login item suppresses opt-in prompt without re-registering")
+  @MainActor
+  func existingLoginItemSuppressesPrompt() throws {
+    let suiteName = "com.vinnycarpenter.SystemHeadroomTests.login.existing.\(UUID().uuidString)"
+    let defaults = try #require(UserDefaults(suiteName: suiteName))
+    defaults.removePersistentDomain(forName: suiteName)
+    defer { defaults.removePersistentDomain(forName: suiteName) }
+
+    var registerCalls = 0
+    let store = MonitorStore(defaults: defaults, alertDelivery: NoOpAlertDelivery())
+    store.configureLaunchAtLoginOnStartup(
+      autoEnableOnFirstLaunch: true,
+      statusProvider: { .enabled },
+      registerHandler: { registerCalls += 1 }
+    )
+
+    #expect(registerCalls == 0)
+    #expect(store.launchAtLogin)
+    #expect(!store.shouldShowLaunchAtLoginPrompt)
+  }
+
+  @Test("Launch at Login banner preserves fixed popover height in both skins", arguments: [true, false])
+  @MainActor
+  func launchAtLoginBannerPreservesHeight(usesPorcelain: Bool) {
+    let base = PreviewFixtures.makeStore(usesPorcelainAppearance: usesPorcelain)
+    let withoutBanner = NSHostingView(rootView: PopoverView(store: base)).intrinsicContentSize
+
+    let prompted = MonitorStore.preview(
+      cpuGroups: base.topCPUGroups,
+      memoryGroups: base.topMemoryGroups,
+      summary: base.systemSummary,
+      usesPorcelainAppearance: usesPorcelain,
+      showsLaunchAtLoginPrompt: true)
+    let withBanner = NSHostingView(rootView: PopoverView(store: prompted)).intrinsicContentSize
+
+    #expect(prompted.shouldShowLaunchAtLoginPrompt)
+    #expect(withoutBanner == withBanner)
   }
 }

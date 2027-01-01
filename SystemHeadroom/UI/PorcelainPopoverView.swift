@@ -194,6 +194,11 @@ struct PorcelainPopoverView: View {
 
   private var list: some View {
     VStack(spacing: 0) {
+      if store.shouldShowLaunchAtLoginPrompt {
+        launchAtLoginBanner
+        porcelainDivider
+      }
+
       if store.isFilterPresented {
         filterBar
         porcelainDivider
@@ -232,6 +237,48 @@ struct PorcelainPopoverView: View {
     .onChange(of: store.isFilterPresented) { _, presented in
       isFilterFocused = presented
     }
+  }
+
+  private var launchAtLoginBanner: some View {
+    HStack(spacing: 10) {
+      Image(systemName: "menubar.rectangle")
+        .font(.callout)
+        .foregroundStyle(palette.accent)
+        .accessibilityHidden(true)
+
+      VStack(alignment: .leading, spacing: 1) {
+        Text("Launch at login?")
+          .font(.callout.weight(.medium))
+          .lineLimit(1)
+        Text("Start automatically when you sign in.")
+          .font(.caption)
+          .foregroundStyle(palette.textSecondary)
+          .lineLimit(1)
+      }
+
+      Spacer(minLength: 4)
+
+      Button("Not now") {
+        withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.15)) {
+          store.dismissLaunchAtLoginPrompt()
+        }
+      }
+      .buttonStyle(.plain)
+      .font(.caption)
+      .foregroundStyle(palette.textSecondary)
+
+      Button("Enable") {
+        withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.15)) {
+          store.enableLaunchAtLoginFromPrompt()
+        }
+      }
+      .buttonStyle(.borderedProminent)
+      .tint(palette.accent)
+      .controlSize(.small)
+    }
+    .padding(.horizontal, PorcelainSpacing.lg)
+    .padding(.vertical, 10)
+    .background(palette.raisedSurface.opacity(0.75))
   }
 
   private var filterBar: some View {

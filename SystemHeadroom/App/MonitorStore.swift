@@ -27,6 +27,8 @@ final class MonitorStore {
     static let historyRecordingEnabled = "historyRecordingEnabled"
     static let showsMenuBarTooltip = "showsMenuBarTooltip"
     static let globalHotkeyPreset = "globalHotkeyPreset"
+    static let launchAtLoginPromptDismissed = "launchAtLoginPromptDismissed"
+    static let didAttemptDirectAutoLaunchAtLogin = "didAttemptDirectAutoLaunchAtLogin"
   }
 
   private(set) var topCPUGroups: [AppGroup] = []
@@ -285,6 +287,23 @@ final class MonitorStore {
   @ObservationIgnored var onDismissPanel: (() -> Void)?
 
   @ObservationIgnored private var _launchAtLogin = false
+  private(set) var launchAtLoginPromptDismissed = false
+
+  /// Shows a one-time, dismissible opt-in banner inside the popover when
+  /// Launch at Login is not yet enabled.
+  var shouldShowLaunchAtLoginPrompt: Bool {
+    !launchAtLoginPromptDismissed && !launchAtLogin
+  }
+
+  /// Mac App Store builds must never register a Login Item without explicit
+  /// user opt-in; Direct builds auto-enable once on first launch.
+  static var defaultAutoEnablesLaunchAtLogin: Bool {
+    #if DIRECT_EDITION
+      true
+    #else
+      false
+    #endif
+  }
 
   var launchAtLogin: Bool {
     get {
@@ -296,6 +315,7 @@ final class MonitorStore {
       let status = SMAppService.mainApp.status
       if newValue, status == .enabled {
         setLaunchAtLoginValue(true, message: nil, forceNotify: true)
+        dismissLaunchAtLoginPrompt()
         return
       }
       if !newValue, status == .notRegistered {
@@ -305,6 +325,7 @@ final class MonitorStore {
       do {
         if newValue {
           try SMAppService.mainApp.register()
+          dismissLaunchAtLoginPrompt()
         } else {
           try SMAppService.mainApp.unregister()
         }
@@ -504,6 +525,7 @@ final class MonitorStore {
     } else {
       globalHotkeyPreset = .controlOptionH
     }
+    launchAtLoginPromptDismissed = defaults.bool(forKey: DefaultsKey.launchAtLoginPromptDismissed)
     // Property observers don't run during init, and querying SMAppService does
     // synchronous XPC, so Settings refreshes login-item status when it opens.
     if needsBackgroundSampling {
@@ -605,7 +627,58 @@ final class MonitorStore {
   }
 
   func refreshLaunchAtLoginStatus() {
-    applyLaunchAtLoginStatus(SMAppService.mainApp.status)
+    let status = SMAppService.mainApp.status
+    applyLaunchAtLoginStatus(status)
+    if status == .enabled || status == .requiresApproval {
+      dismissLaunchAtLoginPrompt()
+    }
+  }
+
+  /// Called once at live app startup (skipped during unit tests). Syncs current
+  /// login-item state, suppresses the opt-in banner if already enabled, and in
+  /// the Direct edition auto-registers once on first launch without overriding
+  /// later manual opt-outs.
+  func configureLaunchAtLoginOnStartup(
+    autoEnableOnFirstLaunch: Bool = MonitorStore.defaultAutoEnablesLaunchAtLogin,
+    statusProvider: () -> SMAppService.Status = { SMAppService.mainApp.status },
+    registerHandler: () throws -> Void = { try SMAppService.mainApp.register() }
+  ) {
+    let initialStatus = statusProvider()
+    applyLaunchAtLoginStatus(initialStatus)
+    if initialStatus == .enabled || initialStatus == .requiresApproval {
+      dismissLaunchAtLoginPrompt()
+      return
+    }
+    guard autoEnableOnFirstLaunch,
+      !defaults.bool(forKey: DefaultsKey.didAttemptDirectAutoLaunchAtLogin)
+    else {
+      return
+    }
+    defaults.set(true, forKey: DefaultsKey.didAttemptDirectAutoLaunchAtLogin)
+    do {
+      try registerHandler()
+      let updatedStatus = statusProvider()
+      applyLaunchAtLoginStatus(updatedStatus, forceNotify: true)
+      if updatedStatus == .enabled || updatedStatus == .requiresApproval {
+        dismissLaunchAtLoginPrompt()
+      }
+    } catch {
+      applyLaunchAtLoginStatus(
+        statusProvider(),
+        errorMessage: error.localizedDescription,
+        forceNotify: true)
+    }
+  }
+
+  func dismissLaunchAtLoginPrompt() {
+    guard !launchAtLoginPromptDismissed else { return }
+    launchAtLoginPromptDismissed = true
+    defaults.set(true, forKey: DefaultsKey.launchAtLoginPromptDismissed)
+  }
+
+  func enableLaunchAtLoginFromPrompt() {
+    launchAtLogin = true
+    dismissLaunchAtLoginPrompt()
   }
 
   func refreshNotificationStatus() async {
@@ -1080,7 +1153,8 @@ final class MonitorStore {
       networkThroughput: NetworkThroughput? = nil,
       power: PowerSnapshot? = nil,
       hasBatteryHardware: Bool? = nil,
-      memoryMetric: ProcessMemoryMetric = .physicalFootprint
+      memoryMetric: ProcessMemoryMetric = .physicalFootprint,
+      showsLaunchAtLoginPrompt: Bool = false
     ) -> MonitorStore {
       let suiteName = "com.vinnycarpenter.SystemHeadroom.preview.\(UUID().uuidString)"
       guard let defaults = UserDefaults(suiteName: suiteName) else {
@@ -1113,6 +1187,9 @@ final class MonitorStore {
       store.processMemoryMetric = memoryMetric
       store.lastUpdated = Date()
       store.usesPorcelainAppearance = usesPorcelainAppearance
+      if !showsLaunchAtLoginPrompt {
+        store.dismissLaunchAtLoginPrompt()
+      }
       return store
     }
   }

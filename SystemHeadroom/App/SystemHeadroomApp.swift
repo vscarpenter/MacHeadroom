@@ -21,6 +21,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     guard !isRunningUnitTests else { return }
     instanceGuard.activate()
     UpdaterProvider.startBackgroundChecks()
+    store.configureLaunchAtLoginOnStartup()
     statusBarController = StatusBarController(store: store)
   }
 
